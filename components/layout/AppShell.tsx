@@ -78,7 +78,7 @@ const NAV_GROUPS: Array<{
   {
     title: "Utama",
     items: [
-      { href: "/", label: "Ringkasan Nasional", icon: LayoutDashboard },
+      { href: "/", label: "Dashboard", icon: LayoutDashboard },
     ],
   },
   {
@@ -136,8 +136,8 @@ const NAV_GROUPS: Array<{
 function resolvePageMeta(pathname: string): { title: string; subtitle: string } {
   if (pathname === "/") {
     return {
-      title: "Ringkasan Nasional",
-      subtitle: "Pantauan basis data wilayah, masjid SIMAS, dan kesiapan program",
+      title: "Dashboard",
+      subtitle: "Statistik interaktif, scorecard, dan sebaran data sesuai cakupan wilayah",
     };
   }
   if (pathname.startsWith("/tugas/marking")) {
