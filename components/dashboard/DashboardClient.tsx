@@ -39,6 +39,7 @@ type AnalyticsPayload = Awaited<ReturnType<typeof getAnalyticsData>>;
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { useRegionScope } from "@/lib/useRegionScope";
 import { formatNumber } from "@/lib/utils";
+import { SimasMigrationProgressCard } from "@/components/simas/SimasMigrationProgressCard";
 
 interface RegionOpt {
   code: string;
@@ -380,6 +381,9 @@ export default function DashboardClient({
           />
         </div>
       </section>
+
+      {/* Monitoring Progress Migrasi SIMAS -> Locations */}
+      <SimasMigrationProgressCard region={kec || kab || prov || undefined} compact />
 
       {/* 6 KPI Scorecards Interaktif */}
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">

@@ -4,8 +4,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ChevronDown,
-  ChevronUp,
+  CheckCircle2,
+  CircleDashed,
   Download,
   Eye,
   MapPin,
@@ -21,16 +21,19 @@ import {
   STATUS_BADGE,
   type LocationType,
 } from "@/lib/constants";
+import { formatNumber } from "@/lib/utils";
 import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
 import SimasStagingTable from "@/components/direktori/SimasStagingTable";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { RangeSlider } from "@/components/ui/RangeSlider";
-import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
+import {
+  DynamicFilterModal,
+  type DynamicFieldDef,
+  type DynamicFilterState,
+} from "@/components/ui/DynamicFilterModal";
 import { useRegionScope } from "@/lib/useRegionScope";
-import { IPMI_DIMENSIONS } from "@/lib/ipmi";
 
 interface LocationRow {
   id: string;
@@ -41,57 +44,12 @@ interface LocationRow {
   status: string;
   lat: string | null;
   lng: string | null;
+  is_marked?: boolean;
 }
 
 interface RegionOpt {
   code: string;
   name: string;
-}
-
-interface FieldDef {
-  id: string;
-  key: string;
-  label: string;
-  field_type: string;
-  is_active: boolean;
-  applies_to: string[] | null;
-  options: Array<string | { value: string; label?: string }> | null;
-  validation?: { min?: number; max?: number } | null;
-  group_label: string | null;
-}
-
-type DynamicFilterState = Record<
-  string,
-  string | string[] | { min?: string; max?: string }
->;
-
-function getRangeBounds(f: FieldDef): { min: number; max: number } {
-  const vMin = typeof f.validation?.min === "number" ? f.validation.min : undefined;
-  const vMax = typeof f.validation?.max === "number" ? f.validation.max : undefined;
-  if (vMin !== undefined && vMax !== undefined && vMax > vMin) {
-    return { min: vMin, max: vMax };
-  }
-  const keyLower = `${f.key} ${f.label}`.toLowerCase();
-  if (keyLower.includes("ipmi") || keyLower.includes("skor") || keyLower.includes("persen")) {
-    return { min: vMin ?? 0, max: vMax ?? 100 };
-  }
-  if (keyLower.includes("jamaah") || keyLower.includes("kapasitas") || keyLower.includes("santri") || keyLower.includes("siswa")) {
-    return { min: vMin ?? 0, max: vMax ?? 5000 };
-  }
-  return { min: vMin ?? 0, max: vMax ?? 200 };
-}
-
-function normalizeOptions(
-  opts: FieldDef["options"]
-): { value: string; label: string }[] {
-  if (!Array.isArray(opts)) return [];
-  return opts
-    .map((o) =>
-      typeof o === "string"
-        ? { value: o, label: o }
-        : { value: String(o.value ?? ""), label: String(o.label ?? o.value ?? "") }
-    )
-    .filter((o) => o.value !== "");
 }
 
 export default function DirektoriTypePage() {
@@ -102,11 +60,13 @@ export default function DirektoriTypePage() {
 
   const [rows, setRows] = useState<LocationRow[]>([]);
   const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState({ total: 0, marked: 0, unmarked: 0 });
   const [loading, setLoading] = useState(true);
 
   // Core filters
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [markedFilter, setMarkedFilter] = useState<"" | "marked" | "unmarked">("");
   const [provCode, setProvCode] = useState("");
   const [kabCode, setKabCode] = useState("");
   const [kecCode, setKecCode] = useState("");
@@ -129,7 +89,7 @@ export default function DirektoriTypePage() {
   const [desas, setDesas] = useState<RegionOpt[]>([]);
 
   // Dynamic field definitions & advanced filters
-  const [fieldDefs, setFieldDefs] = useState<FieldDef[]>([]);
+  const [fieldDefs, setFieldDefs] = useState<DynamicFieldDef[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [dynamicFilters, setDynamicFilters] = useState<DynamicFilterState>({});
   const [hydrated, setHydrated] = useState(false);
@@ -182,7 +142,7 @@ export default function DirektoriTypePage() {
     fetch("/api/fields")
       .then((r) => r.json())
       .then((j) => {
-        const all: FieldDef[] = j.data ?? [];
+        const all: DynamicFieldDef[] = j.data ?? [];
         setFieldDefs(
           all.filter(
             (f) =>
@@ -297,6 +257,7 @@ export default function DirektoriTypePage() {
       });
       if (q.trim()) sp.set("q", q.trim());
       if (statusFilter) sp.set("status", statusFilter);
+      if (markedFilter) sp.set("marked", markedFilter);
       if (effectiveRegion) sp.set("region", effectiveRegion);
       if (activeDynamicCount > 0) {
         sp.set("df", JSON.stringify(cleanedDynamicFilters));
@@ -306,6 +267,7 @@ export default function DirektoriTypePage() {
       const json = await res.json();
       setRows(json.data ?? []);
       setTotal(json.total ?? 0);
+      if (json.summary) setSummary(json.summary);
     } finally {
       setLoading(false);
     }
@@ -314,6 +276,7 @@ export default function DirektoriTypePage() {
     type,
     q,
     statusFilter,
+    markedFilter,
     effectiveRegion,
     activeDynamicCount,
     cleanedDynamicFilters,
@@ -329,47 +292,12 @@ export default function DirektoriTypePage() {
   const resetAllFilters = () => {
     setQ("");
     setStatusFilter("");
+    setMarkedFilter("");
     setProvCode(scope.isProvAdmin || scope.isKabAdmin ? scope.provCode : "");
     setKabCode(scope.isKabAdmin ? scope.kabCode : "");
     setKecCode("");
     setDesaCode("");
     setDynamicFilters({});
-    setPage(1);
-  };
-
-  const setDynamicValue = (key: string, val: string) => {
-    setDynamicFilters((prev) => {
-      const next = { ...prev };
-      if (!val) delete next[key];
-      else next[key] = val;
-      return next;
-    });
-    setPage(1);
-  };
-
-  const setDynamicMulti = (key: string, vals: string[]) => {
-    setDynamicFilters((prev) => {
-      const next = { ...prev };
-      if (vals.length === 0) delete next[key];
-      else next[key] = vals;
-      return next;
-    });
-    setPage(1);
-  };
-
-  const setDynamicRangePair = (key: string, min?: number, max?: number) => {
-    setDynamicFilters((prev) => {
-      const next = { ...prev };
-      if (min === undefined && max === undefined) {
-        delete next[key];
-      } else {
-        next[key] = {
-          ...(min !== undefined ? { min: String(min) } : {}),
-          ...(max !== undefined ? { max: String(max) } : {}),
-        };
-      }
-      return next;
-    });
     setPage(1);
   };
 
@@ -598,9 +526,88 @@ export default function DirektoriTypePage() {
         <SimasStagingTable />
       ) : (
         <>
-          {/* Filter Utama + Region Cascade + Toggle Filter Lanjutan */}
+          {/* Scorecard Ringkas: Total, Sudah Termarking, Belum Termarking */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => {
+                setMarkedFilter("");
+                setPage(1);
+              }}
+              className={`rounded-xl border p-3.5 text-left transition-all ${
+                markedFilter === ""
+                  ? "border-emerald-500/50 bg-[var(--bg-card)] ring-1 ring-emerald-500/30"
+                  : "border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[var(--text-muted)]"
+              }`}
+            >
+              <div className="text-[11px] font-semibold uppercase text-[var(--text-muted)]">
+                Total {meta.plural}
+              </div>
+              <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
+                {formatNumber(summary.total)}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMarkedFilter((c) => (c === "marked" ? "" : "marked"));
+                setPage(1);
+              }}
+              className={`rounded-xl border p-3.5 text-left transition-all ${
+                markedFilter === "marked"
+                  ? "border-purple-500 bg-purple-500/15 ring-1 ring-purple-500/40"
+                  : "border-purple-500/30 bg-purple-500/5 hover:bg-purple-500/10"
+              }`}
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-purple-600 dark:text-purple-400">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Sudah Termarking
+                </span>
+                <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[10px]">
+                  {summary.total > 0
+                    ? Math.round((summary.marked / summary.total) * 100)
+                    : 0}
+                  %
+                </span>
+              </div>
+              <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
+                {formatNumber(summary.marked)}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMarkedFilter((c) => (c === "unmarked" ? "" : "unmarked"));
+                setPage(1);
+              }}
+              className={`rounded-xl border p-3.5 text-left transition-all ${
+                markedFilter === "unmarked"
+                  ? "border-slate-500 bg-slate-500/15 ring-1 ring-slate-500/40"
+                  : "border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)]"
+              }`}
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-300">
+                <span className="flex items-center gap-1.5">
+                  <CircleDashed className="h-3.5 w-3.5" />
+                  Belum Termarking
+                </span>
+                <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px]">
+                  {summary.total > 0
+                    ? Math.round((summary.unmarked / summary.total) * 100)
+                    : 0}
+                  %
+                </span>
+              </div>
+              <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
+                {formatNumber(summary.unmarked)}
+              </div>
+            </button>
+          </div>
+
+          {/* Filter Utama + Region Cascade + Modal Filter Lanjutan */}
           <div className="space-y-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <DataTableSearch
                 value={q}
                 onChange={(v) => {
@@ -609,6 +616,31 @@ export default function DirektoriTypePage() {
                 }}
                 placeholder={`Cari nama ${meta.label.toLowerCase()}...`}
               />
+              <div className="inline-flex h-10 items-center rounded-[10px] border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-0.5 text-xs font-semibold">
+                {(
+                  [
+                    { value: "", label: "Semua" },
+                    { value: "marked", label: "Termarking" },
+                    { value: "unmarked", label: "Belum" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value || "all"}
+                    type="button"
+                    onClick={() => {
+                      setMarkedFilter(opt.value);
+                      setPage(1);
+                    }}
+                    className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                      markedFilter === opt.value
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "text-[var(--text-muted)] hover:text-[var(--heading-text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
               <SearchableSelect
                 value={statusFilter}
                 onChange={(v) => {
@@ -623,13 +655,13 @@ export default function DirektoriTypePage() {
                   { value: "rejected", label: "Ditolak" },
                 ]}
                 placeholder="Semua Status"
-                className="w-44"
+                className="w-40"
               />
               <button
                 type="button"
-                onClick={() => setShowAdvanced((s) => !s)}
+                onClick={() => setShowAdvanced(true)}
                 className={`inline-flex h-10 items-center gap-2 rounded-[10px] border px-3.5 text-xs font-semibold transition-colors ${
-                  showAdvanced || activeDynamicCount > 0
+                  activeDynamicCount > 0
                     ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                     : "border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
                 }`}
@@ -641,13 +673,8 @@ export default function DirektoriTypePage() {
                     {activeDynamicCount}
                   </span>
                 )}
-                {showAdvanced ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
               </button>
-              {activeChips.length > 0 && (
+              {(activeChips.length > 0 || markedFilter) && (
                 <button
                   type="button"
                   onClick={resetAllFilters}
@@ -740,182 +767,23 @@ export default function DirektoriTypePage() {
               />
             </div>
 
-            {/* Collapsible Panel: Multi-Filter Field Dinamis per Segmen */}
-            {showAdvanced && (
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-500">
-                    Filter Field Dinamis — {meta.plural} ({fieldDefs.length}{" "}
-                    atribut)
-                  </div>
-                  {activeDynamicCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDynamicFilters({});
-                        setPage(1);
-                      }}
-                      className="text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--heading-text)]"
-                    >
-                      Hapus filter dinamis
-                    </button>
-                  )}
-                </div>
-
-                {fieldDefs.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">
-                    Belum ada field dinamis aktif untuk segmen {meta.label}.
-                  </p>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {fieldDefs.map((f) => {
-                      const val = dynamicFilters[f.key];
-                      if (f.field_type === "select") {
-                        const opts = normalizeOptions(f.options);
-                        return (
-                          <div key={f.key}>
-                            <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                              {f.label}
-                            </label>
-                            <SearchableSelect
-                              value={typeof val === "string" ? val : ""}
-                              onChange={(v) => setDynamicValue(f.key, v)}
-                              options={[
-                                { value: "", label: `Semua ${f.label}` },
-                                ...opts,
-                              ]}
-                              placeholder={`Semua ${f.label}`}
-                            />
-                          </div>
-                        );
-                      }
-
-                      if (f.field_type === "multiselect") {
-                        const opts = normalizeOptions(f.options);
-                        const selected = Array.isArray(val)
-                          ? val
-                          : typeof val === "string" && val
-                            ? [val]
-                            : [];
-                        return (
-                          <div key={f.key}>
-                            <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                              {f.label} (Multi-Ceklis)
-                            </label>
-                            <MultiCheckSelect
-                              values={selected}
-                              onChange={(vals) => setDynamicMulti(f.key, vals)}
-                              options={opts}
-                              placeholder={`Pilih ${f.label}...`}
-                            />
-                          </div>
-                        );
-                      }
-
-                      if (f.field_type === "boolean") {
-                        return (
-                          <div key={f.key}>
-                            <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                              {f.label}
-                            </label>
-                            <SearchableSelect
-                              value={typeof val === "string" ? val : ""}
-                              onChange={(v) => setDynamicValue(f.key, v)}
-                              options={[
-                                { value: "", label: "Semua" },
-                                { value: "true", label: "Ya" },
-                                { value: "false", label: "Tidak" },
-                              ]}
-                              placeholder="Semua"
-                            />
-                          </div>
-                        );
-                      }
-
-                      const ipmiDim = IPMI_DIMENSIONS.find(
-                        (d) => d.key === f.key
-                      );
-                      if (ipmiDim) {
-                        const selected = Array.isArray(val)
-                          ? val
-                          : typeof val === "string" && val
-                            ? [val]
-                            : [];
-                        return (
-                          <div key={f.key}>
-                            <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                              {f.label} (Ceklis Indikator)
-                            </label>
-                            <MultiCheckSelect
-                              values={selected}
-                              onChange={(vals) => setDynamicMulti(f.key, vals)}
-                              options={ipmiDim.indicators.map((ind) => ({
-                                value: ind.id,
-                                label: ind.label,
-                              }))}
-                              placeholder={`Pilih indikator ${ipmiDim.label}...`}
-                            />
-                          </div>
-                        );
-                      }
-
-                      if (
-                        f.field_type === "number" ||
-                        f.field_type === "integer"
-                      ) {
-                        const range =
-                          val && typeof val === "object" && !Array.isArray(val)
-                            ? val
-                            : {};
-                        const bounds = getRangeBounds(f);
-                        const curMin =
-                          range.min !== undefined && range.min !== ""
-                            ? Number(range.min)
-                            : undefined;
-                        const curMax =
-                          range.max !== undefined && range.max !== ""
-                            ? Number(range.max)
-                            : undefined;
-                        return (
-                          <div key={f.key}>
-                            <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                              {f.label}
-                            </label>
-                            <RangeSlider
-                              minBound={bounds.min}
-                              maxBound={bounds.max}
-                              step={f.field_type === "number" ? 1 : 1}
-                              valueMin={curMin}
-                              valueMax={curMax}
-                              onChange={(mn, mx) =>
-                                setDynamicRangePair(f.key, mn, mx)
-                              }
-                            />
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div key={f.key}>
-                          <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                            {f.label}
-                          </label>
-                          <input
-                            type={f.field_type === "date" ? "date" : "text"}
-                            placeholder={`Filter ${f.label.toLowerCase()}...`}
-                            value={typeof val === "string" ? val : ""}
-                            onChange={(e) =>
-                              setDynamicValue(f.key, e.target.value)
-                            }
-                            className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-xs"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            {/* Modal Pop-up Compact untuk Filter Dinamis */}
+            <DynamicFilterModal
+              open={showAdvanced}
+              onClose={() => setShowAdvanced(false)}
+              label={meta.plural}
+              type={type}
+              fieldDefs={fieldDefs}
+              dynamicFilters={dynamicFilters}
+              onChange={(updater) => {
+                setDynamicFilters(updater);
+                setPage(1);
+              }}
+              onReset={() => {
+                setDynamicFilters({});
+                setPage(1);
+              }}
+            />
 
             {/* Active Filter Chips */}
             {activeChips.length > 0 && (

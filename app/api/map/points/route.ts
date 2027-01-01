@@ -13,6 +13,7 @@ const mapPointsQuerySchema = z.object({
   prov: z.string().trim().optional().default(""),
   q: z.string().trim().optional().default(""),
   status: z.string().trim().optional().default(""),
+  marked: z.enum(["", "all", "marked", "unmarked"]).catch(""),
   df: z.string().optional().default(""),
 });
 
@@ -66,6 +67,7 @@ export async function GET(req: NextRequest) {
       prov: sp.get("prov") ?? undefined,
       q: sp.get("q") ?? undefined,
       status: sp.get("status") ?? undefined,
+      marked: sp.get("marked") ?? undefined,
       df: sp.get("df") ?? undefined,
     });
 
@@ -78,6 +80,7 @@ export async function GET(req: NextRequest) {
       region: effectiveRegion,
       q: parsed.q || undefined,
       status: parsed.status || undefined,
+      marked: parsed.marked || undefined,
       dynamicFilters,
     });
 

@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 const listLocationsQuerySchema = z.object({
   type: z.string().trim().optional().default(""),
   status: z.string().trim().optional().default(""),
+  marked: z.enum(["", "all", "marked", "unmarked"]).catch(""),
   q: z.string().trim().optional().default(""),
   region: z.string().trim().optional().default(""),
   df: z.string().trim().optional().default(""),
@@ -36,7 +37,10 @@ function parseDynamicFilters(
     for (const [k, v] of Object.entries(obj)) {
       if (typeof v === "string" && v.trim()) {
         out[k] = v.trim();
-      } else if (v && typeof v === "object" && !Array.isArray(v)) {
+      } else if (Array.isArray(v)) {
+        const arr = v.map((x) => String(x).trim()).filter(Boolean);
+        if (arr.length > 0) out[k] = arr;
+      } else if (v && typeof v === "object") {
         const rec = v as { min?: unknown; max?: unknown };
         const min =
           rec.min !== undefined && rec.min !== "" && Number.isFinite(Number(rec.min))
@@ -102,6 +106,7 @@ export async function GET(req: NextRequest) {
     const parsed = listLocationsQuerySchema.parse({
       type: sp.get("type") ?? undefined,
       status: sp.get("status") ?? undefined,
+      marked: sp.get("marked") ?? undefined,
       q: sp.get("q") ?? undefined,
       region: sp.get("region") ?? undefined,
       df: sp.get("df") ?? undefined,
@@ -111,9 +116,10 @@ export async function GET(req: NextRequest) {
 
     const scopedRegion = resolveScopedRegionFilter(user, parsed.region) ?? "";
     const dynamicFilters = parseDynamicFilters(parsed.df);
-    const { data, total } = await listLocations({
+    const { data, total, summary } = await listLocations({
       type: parsed.type,
       status: parsed.status,
+      marked: parsed.marked || undefined,
       q: parsed.q,
       region: scopedRegion,
       dynamicFilters,
@@ -124,6 +130,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       data,
       total,
+      summary,
       limit: parsed.limit,
       offset: parsed.offset,
     });

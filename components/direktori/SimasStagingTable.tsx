@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/DataTableControls";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { useRegionScope } from "@/lib/useRegionScope";
+import { SimasMigrationProgressCard } from "@/components/simas/SimasMigrationProgressCard";
 
 interface SimasRow {
   card: string;
@@ -133,6 +134,8 @@ export default function SimasStagingTable() {
 
   return (
     <div className="space-y-4">
+      <SimasMigrationProgressCard region={kecCode || kabCode || provCode || undefined} />
+
       {/* Search & Multi-filter */}
       <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
         {scope.scopeBadge && (

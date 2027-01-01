@@ -5,9 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
+  CircleDashed,
   MapPin,
   RefreshCw,
   RotateCcw,
@@ -16,16 +14,21 @@ import {
 import { formatNumber, resolveImageUrl } from "@/lib/utils";
 import { useRegionScope } from "@/lib/useRegionScope";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
-import { RangeSlider } from "@/components/ui/RangeSlider";
 import { DataTableSearch } from "@/components/ui/DataTableControls";
-import { IPMI_DIMENSIONS } from "@/lib/ipmi";
+import {
+  ActiveDynamicFilterChips,
+  DynamicFilterModal,
+  type DynamicFieldDef,
+  type DynamicFilterState,
+} from "@/components/ui/DynamicFilterModal";
 
 export interface MapSummary {
   total: number;
   exact: number;
   kecamatan: number;
   unknown: number;
+  marked?: number;
+  unmarked?: number;
 }
 
 export interface MapPoint {
@@ -38,6 +41,7 @@ export interface MapPoint {
   kab_name?: string | null;
   kec_name?: string | null;
   status?: string | null;
+  is_marked?: boolean;
   level_masjid?: string | null;
   skor_ipmi?: number | null;
   photo_url?: string | null;
@@ -47,22 +51,6 @@ interface RegionOpt {
   code: string;
   name: string;
 }
-
-interface FieldDef {
-  id: string;
-  key: string;
-  label: string;
-  field_type: string;
-  is_active: boolean;
-  applies_to: string[] | null;
-  options: Array<string | { value: string; label?: string }> | null;
-  validation?: { min?: number; max?: number } | null;
-}
-
-type DynamicFilterState = Record<
-  string,
-  string | string[] | { min?: string; max?: string }
->;
 
 const SEGMENT_COLORS: Record<string, string> = {
   mosque: "#7C3AED", // Ungu
@@ -89,35 +77,6 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function normalizeOptions(
-  opts: FieldDef["options"]
-): { value: string; label: string }[] {
-  if (!Array.isArray(opts)) return [];
-  return opts
-    .map((o) =>
-      typeof o === "string"
-        ? { value: o, label: o }
-        : { value: String(o.value ?? ""), label: String(o.label ?? o.value ?? "") }
-    )
-    .filter((o) => o.value !== "");
-}
-
-function getRangeBounds(f: FieldDef): { min: number; max: number } {
-  const vMin = typeof f.validation?.min === "number" ? f.validation.min : undefined;
-  const vMax = typeof f.validation?.max === "number" ? f.validation.max : undefined;
-  if (vMin !== undefined && vMax !== undefined && vMax > vMin) {
-    return { min: vMin, max: vMax };
-  }
-  const keyLower = `${f.key} ${f.label}`.toLowerCase();
-  if (keyLower.includes("ipmi") || keyLower.includes("skor") || keyLower.includes("persen")) {
-    return { min: vMin ?? 0, max: vMax ?? 100 };
-  }
-  if (keyLower.includes("jamaah") || keyLower.includes("kapasitas") || keyLower.includes("santri") || keyLower.includes("siswa")) {
-    return { min: vMin ?? 0, max: vMax ?? 5000 };
-  }
-  return { min: vMin ?? 0, max: vMax ?? 200 };
-}
-
 export default function InteractiveMap({
   type,
   label,
@@ -134,6 +93,7 @@ export default function InteractiveMap({
   // Filters
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [markedFilter, setMarkedFilter] = useState<"" | "marked" | "unmarked">("");
   const [provCode, setProvCode] = useState("");
   const [kabCode, setKabCode] = useState("");
   const [kecCode, setKecCode] = useState("");
@@ -155,7 +115,7 @@ export default function InteractiveMap({
     }
   }, [scope.loading, scope.isProvAdmin, scope.isKabAdmin, scope.provCode, scope.kabCode]);
 
-  const [fieldDefs, setFieldDefs] = useState<FieldDef[]>([]);
+  const [fieldDefs, setFieldDefs] = useState<DynamicFieldDef[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [dynamicFilters, setDynamicFilters] = useState<DynamicFilterState>({});
 
@@ -172,10 +132,10 @@ export default function InteractiveMap({
       .then((j) => setProvs(j.data ?? []))
       .catch(() => {});
 
-    fetch("/api/fields")
+        fetch("/api/fields")
       .then((r) => r.json())
       .then((j) => {
-        const all: FieldDef[] = j.data ?? [];
+        const all: DynamicFieldDef[] = j.data ?? [];
         setFieldDefs(
           all.filter(
             (f) =>
@@ -249,7 +209,7 @@ export default function InteractiveMap({
 
   const activeDynamicCount = Object.keys(cleanedDynamicFilters).length;
   const hasAnyFilter = Boolean(
-    q.trim() || statusFilter || effectiveRegion || activeDynamicCount > 0
+    q.trim() || statusFilter || markedFilter || effectiveRegion || activeDynamicCount > 0
   );
 
   // Init Leaflet map once
@@ -283,6 +243,7 @@ export default function InteractiveMap({
       if (effectiveRegion) sp.set("region", effectiveRegion);
       if (q.trim()) sp.set("q", q.trim());
       if (statusFilter) sp.set("status", statusFilter);
+      if (markedFilter) sp.set("marked", markedFilter);
       if (activeDynamicCount > 0) {
         sp.set("df", JSON.stringify(cleanedDynamicFilters));
       }
@@ -301,6 +262,7 @@ export default function InteractiveMap({
     effectiveRegion,
     q,
     statusFilter,
+    markedFilter,
     activeDynamicCount,
     cleanedDynamicFilters,
   ]);
@@ -336,12 +298,13 @@ export default function InteractiveMap({
       bounds.push([p.lat, p.lng]);
 
       const isFocused = Boolean(focusId && p.id === focusId);
+      const isMarked = Boolean(p.is_marked);
       const marker = L.circleMarker([p.lat, p.lng], {
-        radius: isFocused ? 9 : 5.5,
-        color: isFocused ? "#0f172a" : "#ffffff",
-        weight: isFocused ? 2.5 : 1.2,
-        fillColor: color,
-        fillOpacity: 0.9,
+        radius: isFocused ? 9 : isMarked ? 6 : 4.5,
+        color: isFocused ? "#0f172a" : isMarked ? "#ffffff" : "#475569",
+        weight: isFocused ? 2.5 : isMarked ? 1.5 : 1.3,
+        fillColor: isMarked ? color : "#cbd5e1",
+        fillOpacity: isMarked ? 0.92 : 0.45,
       });
 
       const regionLine = [p.kec_name, p.kab_name, p.prov_name]
@@ -357,13 +320,15 @@ export default function InteractiveMap({
         ? `<img src="${escapeHtml(resolvedPhoto)}" alt="${escapeHtml(p.name)}" onerror="this.style.display='none'" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;display:block" />`
         : "";
 
-      const badgesHtml =
-        levelLabel || p.skor_ipmi != null
-          ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
-              ${levelLabel ? `<span style="background:#ede9fe;color:#6d28d9;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">${escapeHtml(levelLabel)}</span>` : ""}
-              ${p.skor_ipmi != null ? `<span style="background:#e0f2fe;color:#0369a1;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">IPMI ${p.skor_ipmi}</span>` : ""}
-            </div>`
-          : "";
+      const markingBadge = isMarked
+        ? `<span style="background:#ede9fe;color:#6d28d9;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">Sudah Termarking</span>`
+        : `<span style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">Belum Termarking</span>`;
+
+      const badgesHtml = `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
+        ${markingBadge}
+        ${levelLabel ? `<span style="background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">${escapeHtml(levelLabel)}</span>` : ""}
+        ${p.skor_ipmi != null ? `<span style="background:#e0f2fe;color:#0369a1;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">IPMI ${p.skor_ipmi}</span>` : ""}
+      </div>`;
 
       const popupHtml = `
         <div style="min-width:220px;max-width:260px;font-family:sans-serif;line-height:1.4">
@@ -396,61 +361,151 @@ export default function InteractiveMap({
   const resetAllFilters = () => {
     setQ("");
     setStatusFilter("");
-    setProvCode("");
-    setKabCode("");
+    setMarkedFilter("");
+    if (!scope.isProvAdmin && !scope.isKabAdmin) setProvCode("");
+    if (!scope.isKabAdmin) setKabCode("");
     setKecCode("");
     setDesaCode("");
     setDynamicFilters({});
   };
 
+  const markedCount = summary.marked ?? 0;
+  const unmarkedCount = summary.unmarked ?? Math.max(0, summary.total - markedCount);
+  const markedPct = summary.total > 0 ? Math.round((markedCount / summary.total) * 100) : 0;
+  const unmarkedPct = summary.total > 0 ? Math.round((unmarkedCount / summary.total) * 100) : 0;
+  const exactPct = summary.total > 0 ? Math.round((summary.exact / summary.total) * 100) : 0;
+  const segColor = SEGMENT_COLORS[type] ?? "#7C3AED";
+
   return (
     <div className="space-y-4">
-      {/* Scorecard KPI Dinamis sesuai Filter */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
+      {/* Scorecard KPI Dinamis: Total, Sudah Termarking, Belum Termarking, Koordinat Akurat */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setMarkedFilter("")}
+          className={`rounded-xl border p-4 text-left transition-all ${
+            markedFilter === ""
+              ? "border-emerald-500/50 bg-[var(--bg-card)] ring-1 ring-emerald-500/30"
+              : "border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[var(--text-muted)]"
+          }`}
+        >
           <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
             Total Data {hasAnyFilter ? "(Terfilter)" : ""}
           </div>
-          <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
+          <div className="mt-1.5 font-[family-name:var(--font-cabin)] text-2xl font-bold">
             {formatNumber(summary.total)}
           </div>
-        </div>
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-emerald-500">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Koordinat Akurat
+          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            Klik untuk tampilkan semua titik
           </div>
-          <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setMarkedFilter((cur) => (cur === "marked" ? "" : "marked"))
+          }
+          className={`rounded-xl border p-4 text-left transition-all ${
+            markedFilter === "marked"
+              ? "border-purple-500 bg-purple-500/15 ring-1 ring-purple-500/40"
+              : "border-purple-500/30 bg-purple-500/5 hover:bg-purple-500/10"
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-purple-600 dark:text-purple-400">
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Sudah Termarking
+            </span>
+            <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[10px]">
+              {markedPct}%
+            </span>
+          </div>
+          <div className="mt-1.5 font-[family-name:var(--font-cabin)] text-2xl font-bold">
+            {formatNumber(markedCount)}
+          </div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            Klik untuk filter titik termarking
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setMarkedFilter((cur) => (cur === "unmarked" ? "" : "unmarked"))
+          }
+          className={`rounded-xl border p-4 text-left transition-all ${
+            markedFilter === "unmarked"
+              ? "border-slate-500 bg-slate-500/15 ring-1 ring-slate-500/40"
+              : "border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-600 dark:text-slate-300">
+            <span className="flex items-center gap-1.5">
+              <CircleDashed className="h-3.5 w-3.5" />
+              Belum Termarking
+            </span>
+            <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px]">
+              {unmarkedPct}%
+            </span>
+          </div>
+          <div className="mt-1.5 font-[family-name:var(--font-cabin)] text-2xl font-bold">
+            {formatNumber(unmarkedCount)}
+          </div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            Klik untuk filter PR marking
+          </div>
+        </button>
+
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-emerald-600 dark:text-emerald-400">
+            <span className="flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5" />
+              Koordinat Akurat
+            </span>
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px]">
+              {exactPct}%
+            </span>
+          </div>
+          <div className="mt-1.5 font-[family-name:var(--font-cabin)] text-2xl font-bold">
             {formatNumber(summary.exact)}
           </div>
-        </div>
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-amber-500">
-            <Clock className="h-3.5 w-3.5" />
-            Perkiraan Kec.
-          </div>
-          <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
-            {formatNumber(summary.kecamatan)}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
-          <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-            Belum Ada Koordinat
-          </div>
-          <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
+          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            Kec: {formatNumber(summary.kecamatan)} · Kosong:{" "}
             {formatNumber(summary.unknown)}
           </div>
         </div>
       </div>
 
-      {/* Filter Bar + Region Cascade + Dynamic Filters */}
+      {/* Compact Filter Bar + Region Cascade + Modal Trigger */}
       <div className="space-y-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <DataTableSearch
             value={q}
             onChange={setQ}
             placeholder={`Cari nama ${label.toLowerCase()} di peta...`}
           />
+          <div className="inline-flex h-10 items-center rounded-[10px] border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-0.5 text-xs font-semibold">
+            {(
+              [
+                { value: "", label: "Semua" },
+                { value: "marked", label: "Termarking" },
+                { value: "unmarked", label: "Belum" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value || "all"}
+                type="button"
+                onClick={() => setMarkedFilter(opt.value)}
+                className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                  markedFilter === opt.value
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "text-[var(--text-muted)] hover:text-[var(--heading-text)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <SearchableSelect
             value={statusFilter}
             onChange={setStatusFilter}
@@ -462,28 +517,23 @@ export default function InteractiveMap({
               { value: "rejected", label: "Ditolak" },
             ]}
             placeholder="Semua Status"
-            className="w-44"
+            className="w-40"
           />
           <button
             type="button"
-            onClick={() => setShowAdvanced((s) => !s)}
+            onClick={() => setShowAdvanced(true)}
             className={`inline-flex h-10 items-center gap-2 rounded-[10px] border px-3.5 text-xs font-semibold transition-colors ${
-              showAdvanced || activeDynamicCount > 0
+              activeDynamicCount > 0
                 ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                 : "border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Filter Dinamis</span>
+            <span>Filter Lanjutan</span>
             {activeDynamicCount > 0 && (
               <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {activeDynamicCount}
               </span>
-            )}
-            {showAdvanced ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
             )}
           </button>
           {hasAnyFilter && (
@@ -579,205 +629,36 @@ export default function InteractiveMap({
           />
         </div>
 
-        {/* Collapsible Dynamic Field Filters */}
-        {showAdvanced && (
-          <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-wider text-emerald-500">
-                Filter Field Dinamis — {label} ({fieldDefs.length} atribut)
-              </div>
-              {activeDynamicCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setDynamicFilters({})}
-                  className="text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--heading-text)]"
-                >
-                  Hapus filter dinamis
-                </button>
-              )}
-            </div>
-            {fieldDefs.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">
-                Belum ada field dinamis aktif untuk segmen ini.
-              </p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {fieldDefs.map((f) => {
-                  const val = dynamicFilters[f.key];
-                  if (f.field_type === "select") {
-                    const opts = normalizeOptions(f.options);
-                    return (
-                      <div key={f.key}>
-                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                          {f.label}
-                        </label>
-                        <SearchableSelect
-                          value={typeof val === "string" ? val : ""}
-                          onChange={(v) =>
-                            setDynamicFilters((prev) => {
-                              const next = { ...prev };
-                              if (!v) delete next[f.key];
-                              else next[f.key] = v;
-                              return next;
-                            })
-                          }
-                          options={[{ value: "", label: `Semua ${f.label}` }, ...opts]}
-                          placeholder={`Semua ${f.label}`}
-                        />
-                      </div>
-                    );
-                  }
-                  if (f.field_type === "multiselect") {
-                    const opts = normalizeOptions(f.options);
-                    const selected = Array.isArray(val) ? val : [];
-                    return (
-                      <div key={f.key}>
-                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                          {f.label} (Multi-Ceklis)
-                        </label>
-                        <MultiCheckSelect
-                          values={selected}
-                          onChange={(vals) =>
-                            setDynamicFilters((prev) => {
-                              const next = { ...prev };
-                              if (vals.length === 0) delete next[f.key];
-                              else next[f.key] = vals;
-                              return next;
-                            })
-                          }
-                          options={opts}
-                          placeholder={`Pilih ${f.label}...`}
-                        />
-                      </div>
-                    );
-                  }
-                  if (f.field_type === "boolean") {
-                    return (
-                      <div key={f.key}>
-                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                          {f.label}
-                        </label>
-                        <SearchableSelect
-                          value={typeof val === "string" ? val : ""}
-                          onChange={(v) =>
-                            setDynamicFilters((prev) => {
-                              const next = { ...prev };
-                              if (!v) delete next[f.key];
-                              else next[f.key] = v;
-                              return next;
-                            })
-                          }
-                          options={[
-                            { value: "", label: "Semua" },
-                            { value: "true", label: "Ya" },
-                            { value: "false", label: "Tidak" },
-                          ]}
-                          placeholder="Semua"
-                        />
-                      </div>
-                    );
-                  }
-                  const ipmiDim = IPMI_DIMENSIONS.find((d) => d.key === f.key);
-                  if (ipmiDim) {
-                    const selected = Array.isArray(val) ? val : [];
-                    return (
-                      <div key={f.key}>
-                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                          {f.label} (Ceklis Indikator)
-                        </label>
-                        <MultiCheckSelect
-                          values={selected}
-                          onChange={(vals) =>
-                            setDynamicFilters((prev) => {
-                              const next = { ...prev };
-                              if (vals.length === 0) delete next[f.key];
-                              else next[f.key] = vals;
-                              return next;
-                            })
-                          }
-                          options={ipmiDim.indicators.map((ind) => ({
-                            value: ind.id,
-                            label: ind.label,
-                          }))}
-                          placeholder={`Pilih indikator ${ipmiDim.label}...`}
-                        />
-                      </div>
-                    );
-                  }
-                  if (f.field_type === "number" || f.field_type === "integer") {
-                    const range =
-                      val && typeof val === "object" && !Array.isArray(val)
-                        ? val
-                        : {};
-                    const bounds = getRangeBounds(f);
-                    return (
-                      <div key={f.key}>
-                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                          {f.label}
-                        </label>
-                        <RangeSlider
-                          minBound={bounds.min}
-                          maxBound={bounds.max}
-                          valueMin={
-                            range.min !== undefined && range.min !== ""
-                              ? Number(range.min)
-                              : undefined
-                          }
-                          valueMax={
-                            range.max !== undefined && range.max !== ""
-                              ? Number(range.max)
-                              : undefined
-                          }
-                          onChange={(mn, mx) =>
-                            setDynamicFilters((prev) => {
-                              const next = { ...prev };
-                              if (mn === undefined && mx === undefined) {
-                                delete next[f.key];
-                              } else {
-                                next[f.key] = {
-                                  ...(mn !== undefined ? { min: String(mn) } : {}),
-                                  ...(mx !== undefined ? { max: String(mx) } : {}),
-                                };
-                              }
-                              return next;
-                            })
-                          }
-                        />
-                      </div>
-                    );
-                  }
-                  return (
-                    <div key={f.key}>
-                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                        {f.label}
-                      </label>
-                      <input
-                        type={f.field_type === "date" ? "date" : "text"}
-                        placeholder={`Filter ${f.label.toLowerCase()}...`}
-                        value={typeof val === "string" ? val : ""}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setDynamicFilters((prev) => {
-                            const next = { ...prev };
-                            if (!v) delete next[f.key];
-                            else next[f.key] = v;
-                            return next;
-                          });
-                        }}
-                        className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-xs"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+        {/* Active Dynamic Filter Chips */}
+        <ActiveDynamicFilterChips
+          fieldDefs={fieldDefs}
+          dynamicFilters={dynamicFilters}
+          onRemove={(key) =>
+            setDynamicFilters((prev) => {
+              const next = { ...prev };
+              delete next[key];
+              return next;
+            })
+          }
+          onClearAll={() => setDynamicFilters({})}
+        />
       </div>
+
+      {/* Modal Pop-up Compact untuk Filter Dinamis */}
+      <DynamicFilterModal
+        open={showAdvanced}
+        onClose={() => setShowAdvanced(false)}
+        label={label}
+        type={type}
+        fieldDefs={fieldDefs}
+        dynamicFilters={dynamicFilters}
+        onChange={setDynamicFilters}
+        onReset={() => setDynamicFilters({})}
+      />
 
       {/* Map Container */}
       <div className="overflow-hidden rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)]">
-        <div className="flex items-center justify-between border-b border-[var(--border-color)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
           <div className="flex items-center gap-2">
             <MapPin className="h-3.5 w-3.5 text-purple-500" />
             <span>
@@ -785,10 +666,25 @@ export default function InteractiveMap({
               <strong className="text-[var(--heading-text)]">
                 {formatNumber(points.length)}
               </strong>{" "}
-              titik {label} berkoordinat (semua titik tanpa limitasi)
+              titik {label} berkoordinat
             </span>
           </div>
-          {loading && <span className="text-emerald-500">Memuat titik...</span>}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 text-[11px] font-medium">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-3 w-3 rounded-full border-2 border-white shadow-xs"
+                  style={{ backgroundColor: segColor }}
+                />
+                Sudah Termarking
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full border border-slate-600 bg-slate-300/60" />
+                Belum Termarking
+              </span>
+            </div>
+            {loading && <span className="text-emerald-500">Memuat titik...</span>}
+          </div>
         </div>
         <div ref={mapElRef} className="h-[580px] w-full" />
       </div>

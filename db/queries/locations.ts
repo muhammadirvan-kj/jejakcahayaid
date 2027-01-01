@@ -48,11 +48,25 @@ function buildIpmiChecklistConditions(
 
 export type DynamicFieldFilterValue =
   | string
+  | string[]
   | { min?: number; max?: number };
+
+const MARKED_SQL_EXPR = `EXISTS (
+  SELECT 1 FROM location_field_values lfv_m
+  JOIN field_definitions fd_m ON fd_m.id = lfv_m.field_id
+  WHERE lfv_m.location_id = l.id
+    AND (
+      (l.type = 'mosque' AND fd_m.key IN ('level_masjid', 'skor_ipmi_total', 'ipmi_checklist')
+        AND (lfv_m.value_text IS NOT NULL OR lfv_m.value_number IS NOT NULL OR lfv_m.value_json IS NOT NULL))
+      OR (l.type <> 'mosque'
+        AND (lfv_m.value_text IS NOT NULL OR lfv_m.value_number IS NOT NULL OR lfv_m.value_boolean IS NOT NULL OR lfv_m.value_json IS NOT NULL OR lfv_m.value_date IS NOT NULL))
+    )
+)`;
 
 export interface ListLocationsParams {
   type?: string;
   status?: string;
+  marked?: string;
   q?: string;
   region?: string;
   dynamicFilters?: Record<string, DynamicFieldFilterValue>;
@@ -183,12 +197,21 @@ export async function listLocations(input: ListLocationsParams) {
     }
   }
 
-  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-  const [dataRes, countRes] = await Promise.all([
+  const baseWhereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const dataWhere = [...where];
+  if (input.marked === "marked") {
+    dataWhere.push(MARKED_SQL_EXPR);
+  } else if (input.marked === "unmarked") {
+    dataWhere.push(`NOT (${MARKED_SQL_EXPR})`);
+  }
+  const whereSql = dataWhere.length > 0 ? `WHERE ${dataWhere.join(" AND ")}` : "";
+
+  const [dataRes, countRes, summaryRes] = await Promise.all([
     query(
       `SELECT l.id, l.region_code, r.name AS region_name, l.type, l.name,
               l.address, l.lat, l.lng, l.geo_precision, l.status, l.source,
-              l.has_photo, l.created_at
+              l.has_photo, l.created_at,
+              (${MARKED_SQL_EXPR}) AS is_marked
        FROM locations l
        LEFT JOIN regions r ON r.code = l.region_code
        ${whereSql}
@@ -200,11 +223,21 @@ export async function listLocations(input: ListLocationsParams) {
       `SELECT count(*)::int AS total FROM locations l ${whereSql}`,
       params
     ),
+    query<{ total: number; marked: number; unmarked: number }>(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
+         COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
+       FROM locations l
+       ${baseWhereSql}`,
+      params
+    ),
   ]);
 
   return {
     data: dataRes.rows,
     total: countRes.rows[0]?.total ?? 0,
+    summary: summaryRes.rows[0] ?? { total: 0, marked: 0, unmarked: 0 },
   };
 }
 
@@ -413,6 +446,7 @@ export async function listMapPoints(input: {
   region?: string;
   q?: string;
   status?: string;
+  marked?: string;
   dynamicFilters?: Record<
     string,
     string | string[] | { min?: number; max?: number }
@@ -530,6 +564,13 @@ export async function listMapPoints(input: {
   }
 
   const baseWhereSql = baseWhere.join(" AND ");
+  const pointsWhere = [...baseWhere];
+  if (input.marked === "marked") {
+    pointsWhere.push(MARKED_SQL_EXPR);
+  } else if (input.marked === "unmarked") {
+    pointsWhere.push(`NOT (${MARKED_SQL_EXPR})`);
+  }
+  const pointsWhereSql = pointsWhere.join(" AND ");
 
   const [summaryRes, pointsRes] = await Promise.all([
     query<{
@@ -537,12 +578,16 @@ export async function listMapPoints(input: {
       exact: number;
       kecamatan: number;
       unknown: number;
+      marked: number;
+      unmarked: number;
     }>(
       `SELECT
          COUNT(*)::int AS total,
          COUNT(*) FILTER (WHERE l.geo_precision = 'exact' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS exact,
          COUNT(*) FILTER (WHERE l.geo_precision = 'kecamatan' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS kecamatan,
-         COUNT(*) FILTER (WHERE l.geo_precision = 'unknown' OR l.lat IS NULL OR l.lng IS NULL)::int AS unknown
+         COUNT(*) FILTER (WHERE l.geo_precision = 'unknown' OR l.lat IS NULL OR l.lng IS NULL)::int AS unknown,
+         COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
+         COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
        FROM locations l
        WHERE ${baseWhereSql}`,
       params
@@ -554,6 +599,7 @@ export async function listMapPoints(input: {
               rk.name AS kab_name,
               rc.name AS kec_name,
               l.status,
+              (${MARKED_SQL_EXPR}) AS is_marked,
               lvl.value_text AS level_masjid,
               ipmi.value_number::float8 AS skor_ipmi,
               COALESCE(ph.url, sm.image_url) AS photo_url
@@ -582,7 +628,7 @@ export async function listMapPoints(input: {
          LIMIT 1
        ) ph ON TRUE
        LEFT JOIN simas_masjid sm ON sm.location_id = l.id
-       WHERE ${baseWhereSql} AND l.lat IS NOT NULL AND l.lng IS NOT NULL
+       WHERE ${pointsWhereSql} AND l.lat IS NOT NULL AND l.lng IS NOT NULL
        ORDER BY l.created_at DESC, l.id DESC`,
       params
     ),
@@ -597,6 +643,8 @@ export async function listMapPoints(input: {
     exact: 0,
     kecamatan: 0,
     unknown: 0,
+    marked: 0,
+    unmarked: 0,
   };
 
   return {
