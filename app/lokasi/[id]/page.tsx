@@ -17,6 +17,7 @@ import {
   type LocationType,
 } from "@/lib/constants";
 import { InlineMarkingEditor } from "@/components/lokasi/InlineMarkingEditor";
+import { resolveImageUrl } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -52,17 +53,18 @@ export default async function LocationDetailPage({
     grouped.get(g)!.push(f);
   }
 
+  const resolvedSimasUrl = resolveImageUrl(location.simas_image_url);
   const allPhotos = [
     ...photos.map((p) => ({
       id: p.id,
-      url: p.url,
+      url: resolveImageUrl(p.url) || p.url,
       caption: p.caption || location.name,
     })),
-    ...(location.simas_image_url
+    ...(resolvedSimasUrl
       ? [
           {
             id: "simas-cover",
-            url: location.simas_image_url,
+            url: resolvedSimasUrl,
             caption: "Foto dari SIMAS Kemenag",
           },
         ]

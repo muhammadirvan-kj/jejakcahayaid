@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ImageIcon, MapPin, X } from "lucide-react";
 import { STATUS_BADGE } from "@/lib/constants";
+import { resolveImageUrl } from "@/lib/utils";
 import {
   DataTablePagination,
   DataTableSearch,
@@ -262,7 +263,7 @@ export default function SimasStagingTable() {
                             onClick={() =>
                               setPreviewImg({
                                 name: r.name,
-                                url: r.image_url!,
+                                url: resolveImageUrl(r.image_url) || r.image_url!,
                               })
                             }
                             className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-500 hover:bg-emerald-500/20"

@@ -13,7 +13,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
-import { formatNumber } from "@/lib/utils";
+import { formatNumber, resolveImageUrl } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
@@ -339,8 +339,9 @@ export default function InteractiveMap({
         ? LEVEL_LABELS[p.level_masjid] ?? p.level_masjid
         : null;
 
-      const photoHtml = p.photo_url
-        ? `<img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(p.name)}" onerror="this.style.display='none'" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;display:block" />`
+      const resolvedPhoto = resolveImageUrl(p.photo_url);
+      const photoHtml = resolvedPhoto
+        ? `<img src="${escapeHtml(resolvedPhoto)}" alt="${escapeHtml(p.name)}" onerror="this.style.display='none'" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;display:block" />`
         : "";
 
       const badgesHtml =
