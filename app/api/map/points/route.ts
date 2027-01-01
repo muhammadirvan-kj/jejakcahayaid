@@ -8,9 +8,52 @@ export const dynamic = "force-dynamic";
 
 const mapPointsQuerySchema = z.object({
   type: z.string().trim().min(1).catch("mosque"),
+  region: z.string().trim().optional().default(""),
   prov: z.string().trim().optional().default(""),
-  limit: z.coerce.number().int().min(50).max(2000).catch(1000),
+  q: z.string().trim().optional().default(""),
+  status: z.string().trim().optional().default(""),
+  df: z.string().optional().default(""),
 });
+
+function parseDynamicFilters(
+  raw: string
+): Record<string, string | string[] | { min?: number; max?: number }> | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return undefined;
+    }
+    const out: Record<string, string | string[] | { min?: number; max?: number }> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!/^[a-z][a-z0-9_]{1,79}$/.test(k)) continue;
+      if (typeof v === "string" && v.trim()) {
+        out[k] = v.trim();
+      } else if (Array.isArray(v)) {
+        const arr = v.map((x) => String(x).trim()).filter(Boolean);
+        if (arr.length > 0) out[k] = arr;
+      } else if (v && typeof v === "object") {
+        const obj = v as { min?: unknown; max?: unknown };
+        const min =
+          obj.min !== undefined && obj.min !== "" ? Number(obj.min) : undefined;
+        const max =
+          obj.max !== undefined && obj.max !== "" ? Number(obj.max) : undefined;
+        if (
+          (min !== undefined && Number.isFinite(min)) ||
+          (max !== undefined && Number.isFinite(max))
+        ) {
+          out[k] = {
+            ...(min !== undefined && Number.isFinite(min) ? { min } : {}),
+            ...(max !== undefined && Number.isFinite(max) ? { max } : {}),
+          };
+        }
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,14 +61,28 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const parsed = mapPointsQuerySchema.parse({
       type: sp.get("type") || "mosque",
+      region: sp.get("region") ?? undefined,
       prov: sp.get("prov") ?? undefined,
-      limit: sp.get("limit") ?? undefined,
+      q: sp.get("q") ?? undefined,
+      status: sp.get("status") ?? undefined,
+      df: sp.get("df") ?? undefined,
     });
 
-    const rows = await listMapPoints(parsed);
+    const effectiveRegion = parsed.region || parsed.prov || undefined;
+    const dynamicFilters = parseDynamicFilters(parsed.df);
+
+    const { rows, summary } = await listMapPoints({
+      type: parsed.type,
+      region: effectiveRegion,
+      q: parsed.q || undefined,
+      status: parsed.status || undefined,
+      dynamicFilters,
+    });
+
     return NextResponse.json({
       data: rows,
       count: rows.length,
+      summary,
       type: parsed.type,
     });
   } catch (err) {

@@ -358,39 +358,190 @@ export async function bulkVerifyLocations(
 
 export async function listMapPoints(input: {
   type: string;
-  prov?: string;
-  limit: number;
+  region?: string;
+  q?: string;
+  status?: string;
+  dynamicFilters?: Record<
+    string,
+    string | string[] | { min?: number; max?: number }
+  >;
 }) {
-  const where: string[] = [
-    `l.type = $1`,
-    `l.lat IS NOT NULL`,
-    `l.lng IS NOT NULL`,
-  ];
+  const baseWhere: string[] = [`l.type = $1`];
   const params: unknown[] = [input.type];
-  if (input.prov) {
-    params.push(`${input.prov}%`);
-    where.push(`l.region_code LIKE $${params.length}`);
+
+  if (input.region) {
+    params.push(`${input.region}%`);
+    baseWhere.push(`l.region_code LIKE $${params.length}`);
   }
-  params.push(input.limit);
+  if (input.status) {
+    params.push(input.status);
+    baseWhere.push(`l.status = $${params.length}`);
+  }
+  if (input.q) {
+    params.push(`%${input.q}%`);
+    baseWhere.push(
+      `(l.name ILIKE $${params.length} OR l.address ILIKE $${params.length})`
+    );
+  }
 
-  const { rows } = await query(
-    `SELECT l.id::text AS id, l.name, l.address, l.lat::float8 AS lat, l.lng::float8 AS lng,
-            l.region_code,
-            rp.name AS prov_name,
-            rk.name AS kab_name,
-            rc.name AS kec_name,
-            l.status
-     FROM locations l
-     LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
-     LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
-     LEFT JOIN regions rc ON rc.code = l.region_code
-     WHERE ${where.join(" AND ")}
-     ORDER BY l.created_at DESC, l.id DESC
-     LIMIT $${params.length}`,
-    params
-  );
+  if (input.dynamicFilters) {
+    for (const [key, val] of Object.entries(input.dynamicFilters)) {
+      if (!/^[a-z][a-z0-9_]{1,79}$/.test(key)) continue;
 
-  return rows;
+      if (typeof val === "string") {
+        const trimmed = val.trim();
+        if (!trimmed) continue;
+        params.push(key);
+        const keyIdx = params.length;
+        if (trimmed === "true" || trimmed === "false") {
+          params.push(trimmed === "true");
+          const boolIdx = params.length;
+          params.push(`%${trimmed}%`);
+          const likeIdx = params.length;
+          baseWhere.push(
+            `EXISTS (
+              SELECT 1 FROM location_field_values lfv
+              JOIN field_definitions fd ON fd.id = lfv.field_id
+              WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+                AND (
+                  (fd.field_type = 'boolean' AND lfv.value_boolean = $${boolIdx})
+                  OR (fd.field_type <> 'boolean' AND lfv.value_text ILIKE $${likeIdx})
+                )
+            )`
+          );
+        } else {
+          params.push(`%${trimmed}%`);
+          const likeIdx = params.length;
+          params.push(trimmed);
+          const exactIdx = params.length;
+          baseWhere.push(
+            `EXISTS (
+              SELECT 1 FROM location_field_values lfv
+              JOIN field_definitions fd ON fd.id = lfv.field_id
+              WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+                AND (
+                  lfv.value_text ILIKE $${likeIdx}
+                  OR lfv.value_date::text = $${exactIdx}
+                  OR lfv.value_json::text ILIKE $${likeIdx}
+                )
+            )`
+          );
+        }
+      } else if (Array.isArray(val)) {
+        const cleaned = val.map((v) => String(v).trim()).filter(Boolean);
+        if (cleaned.length === 0) continue;
+        params.push(key);
+        const keyIdx = params.length;
+        params.push(cleaned);
+        const arrIdx = params.length;
+        baseWhere.push(
+          `EXISTS (
+            SELECT 1 FROM location_field_values lfv
+            JOIN field_definitions fd ON fd.id = lfv.field_id
+            WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+              AND (
+                lfv.value_text = ANY($${arrIdx}::text[])
+                OR (lfv.value_json IS NOT NULL AND lfv.value_json ?| $${arrIdx}::text[])
+              )
+          )`
+        );
+      } else if (val && typeof val === "object") {
+        const hasMin = typeof val.min === "number" && Number.isFinite(val.min);
+        const hasMax = typeof val.max === "number" && Number.isFinite(val.max);
+        if (!hasMin && !hasMax) continue;
+        params.push(key);
+        const keyIdx = params.length;
+        const conds: string[] = [];
+        if (hasMin) {
+          params.push(val.min);
+          conds.push(`lfv.value_number >= $${params.length}`);
+        }
+        if (hasMax) {
+          params.push(val.max);
+          conds.push(`lfv.value_number <= $${params.length}`);
+        }
+        baseWhere.push(
+          `EXISTS (
+            SELECT 1 FROM location_field_values lfv
+            JOIN field_definitions fd ON fd.id = lfv.field_id
+            WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+              AND ${conds.join(" AND ")}
+          )`
+        );
+      }
+    }
+  }
+
+  const baseWhereSql = baseWhere.join(" AND ");
+
+  const [summaryRes, pointsRes] = await Promise.all([
+    query<{
+      total: number;
+      exact: number;
+      kecamatan: number;
+      unknown: number;
+    }>(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE l.geo_precision = 'exact' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS exact,
+         COUNT(*) FILTER (WHERE l.geo_precision = 'kecamatan' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS kecamatan,
+         COUNT(*) FILTER (WHERE l.geo_precision = 'unknown' OR l.lat IS NULL OR l.lng IS NULL)::int AS unknown
+       FROM locations l
+       WHERE ${baseWhereSql}`,
+      params
+    ),
+    query(
+      `SELECT l.id::text AS id, l.name, l.address, l.lat::float8 AS lat, l.lng::float8 AS lng,
+              l.region_code,
+              rp.name AS prov_name,
+              rk.name AS kab_name,
+              rc.name AS kec_name,
+              l.status,
+              lvl.value_text AS level_masjid,
+              ipmi.value_number::float8 AS skor_ipmi,
+              COALESCE(ph.url, sm.image_url) AS photo_url
+       FROM locations l
+       LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
+       LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
+       LEFT JOIN regions rc ON rc.code = l.region_code
+       LEFT JOIN LATERAL (
+         SELECT lfv.value_text
+         FROM location_field_values lfv
+         JOIN field_definitions fd ON fd.id = lfv.field_id
+         WHERE lfv.location_id = l.id AND fd.key = 'level_masjid'
+         LIMIT 1
+       ) lvl ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT lfv.value_number
+         FROM location_field_values lfv
+         JOIN field_definitions fd ON fd.id = lfv.field_id
+         WHERE lfv.location_id = l.id AND fd.key = 'skor_ipmi_total'
+         LIMIT 1
+       ) ipmi ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT url FROM location_photos
+         WHERE location_id = l.id
+         ORDER BY is_primary DESC, sort_order ASC, id ASC
+         LIMIT 1
+       ) ph ON TRUE
+       LEFT JOIN simas_masjid sm ON sm.location_id = l.id
+       WHERE ${baseWhereSql} AND l.lat IS NOT NULL AND l.lng IS NOT NULL
+       ORDER BY l.created_at DESC, l.id DESC`,
+      params
+    ),
+  ]);
+
+  const summary = summaryRes.rows[0] ?? {
+    total: 0,
+    exact: 0,
+    kecamatan: 0,
+    unknown: 0,
+  };
+
+  return {
+    rows: pointsRes.rows,
+    summary,
+  };
 }
 
 export async function getLocationDetail(id: string) {

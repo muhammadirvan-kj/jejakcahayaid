@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MapPin, ArrowRight, CheckCircle2, Clock } from "lucide-react";
+import { MapPin, ArrowRight } from "lucide-react";
 import { getLocationPrecisionSummary } from "@/db/queries/stats";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
-import { formatNumber } from "@/lib/utils";
 import MapWrapper from "@/components/map/MapWrapper";
 
 export const dynamic = "force-dynamic";
@@ -25,11 +24,11 @@ export default async function PetaTypePage({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-6">
+    <div className="space-y-5">
+      <div className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-emerald-500/15 p-3 text-emerald-400">
+            <div className="rounded-xl bg-purple-500/15 p-3 text-purple-500">
               <MapPin className="h-6 w-6" />
             </div>
             <div>
@@ -47,46 +46,9 @@ export default async function PetaTypePage({
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-4">
-            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-              Total Data
-            </div>
-            <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
-              {formatNumber(summary.total)}
-            </div>
-          </div>
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Koordinat Akurat
-            </div>
-            <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
-              {formatNumber(summary.exact)}
-            </div>
-          </div>
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-amber-400">
-              <Clock className="h-3.5 w-3.5" />
-              Perkiraan Kec.
-            </div>
-            <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
-              {formatNumber(summary.kecamatan)}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-4">
-            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-              Belum Ada Koordinat
-            </div>
-            <div className="mt-2 font-[family-name:var(--font-cabin)] text-2xl font-bold">
-              {formatNumber(summary.unknown)}
-            </div>
-          </div>
-        </div>
       </div>
 
-      <MapWrapper type={type} label={meta.plural} />
+      <MapWrapper type={type} label={meta.plural} initialSummary={summary} />
     </div>
   );
 }
