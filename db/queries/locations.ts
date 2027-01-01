@@ -275,6 +275,8 @@ export async function listMapPoints(input: {
 }
 
 export async function getLocationDetail(id: string) {
+  if (!/^\d+$/.test(id)) return null;
+
   const [locRes, fieldsRes, photosRes] = await Promise.all([
     query<{
       id: string;
@@ -305,7 +307,7 @@ export async function getLocationDetail(id: string) {
               l.lat::float8 AS lat, l.lng::float8 AS lng,
               l.geo_precision, l.status, l.source,
               l.phone, l.description,
-              l.external_id AS simas_card,
+              l.external_ref AS simas_card,
               sm.image_url AS simas_image_url,
               l.created_at::text AS created_at,
               l.updated_at::text AS updated_at
@@ -313,7 +315,7 @@ export async function getLocationDetail(id: string) {
        LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
        LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
        LEFT JOIN regions rc ON rc.code = l.region_code
-       LEFT JOIN simas_masjid sm ON sm.card = l.external_id
+       LEFT JOIN simas_masjid sm ON sm.card = l.external_ref
        WHERE l.id = $1`,
       [id]
     ),
