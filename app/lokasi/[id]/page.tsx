@@ -175,8 +175,33 @@ export default async function LocationDetailPage({
             )}
           </div>
 
-          {/* Level & IPMI Highlight */}
+          {/* Status Marking, Level & IPMI Highlight */}
           <div className="flex flex-wrap gap-3">
+            <div
+              className={`rounded-xl border px-4 py-3 ${
+                isMarked
+                  ? "border-indigo-500/30 bg-indigo-500/10"
+                  : "border-slate-400/30 bg-slate-500/10"
+              }`}
+            >
+              <div
+                className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase ${
+                  isMarked
+                    ? "text-indigo-600 dark:text-indigo-300"
+                    : "text-slate-500"
+                }`}
+              >
+                {isMarked ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <CircleDashed className="h-3.5 w-3.5" />
+                )}
+                Status Marking
+              </div>
+              <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold text-[var(--heading-text)]">
+                {isMarked ? "Sudah Termarking" : "Belum Termarking"}
+              </div>
+            </div>
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase text-emerald-500">
                 <Layers className="h-3.5 w-3.5" />
