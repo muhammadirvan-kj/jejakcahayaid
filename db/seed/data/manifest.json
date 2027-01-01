@@ -1,0 +1,38 @@
+{
+  "generatedAt": "2027-01-01T01:49:03.723Z",
+  "source": {
+    "name": "cahyadsn/wilayah",
+    "url": "https://github.com/cahyadsn/wilayah",
+    "license": "MIT",
+    "regulation": "Kepmendagri No. 300.2.2-2430 Tahun 2025",
+    "files": [
+      "db/wilayah.sql",
+      "db/wilayah_level_1_2.sql"
+    ]
+  },
+  "counts": {
+    "total": 91599,
+    "level1": 38,
+    "level2": 514,
+    "level3": 7285,
+    "level4": 83762,
+    "byType": {
+      "provinsi": 38,
+      "kabupaten": 416,
+      "kecamatan": 7285,
+      "desa": 75266,
+      "kota": 98,
+      "kelurahan": 8496
+    }
+  },
+  "files": {
+    "regions.csv.gz": {
+      "sha256": "ec04e68875e27f519b9da5073d7fb26994ffba3abdb348678318022615c522c0",
+      "bytes": 836435
+    },
+    "simas-region-aliases.csv": {
+      "sha256": "7ac8e83bc904e9acb0e4aea4fd3c84bdcb155abafa6e533ec4cb8dd9e763aa07",
+      "aliases": 6
+    }
+  }
+}

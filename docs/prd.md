@@ -53,12 +53,12 @@ Metadata khusus per tipe (contoh: akreditasi & jenjang untuk sekolah/kampus; ska
 
 ```
 Provinsi (38)
-  └── Kabupaten/Kota (~514)
-        └── Kecamatan (~7.277)
-              └── Desa/Kelurahan (~83.762)
+  └── Kabupaten/Kota (514: 416 kabupaten + 98 kota)
+        └── Kecamatan (7.285)
+              └── Desa/Kelurahan (83.762: 75.266 desa + 8.496 kelurahan)
 ```
 
-Master wilayah memakai dataset Kemendagri terbaru dengan **38 provinsi** (termasuk provinsi pemekaran Papua), sumber `cahyadsn/wilayah` atau `adiwismatama/wilayah-indonesia`. Semua relasi FK wilayah mengacu ke `regions.code`.
+Master wilayah memakai **Kepmendagri No. 300.2.2-2430 Tahun 2025** (sumber `cahyadsn/wilayah`, MIT) dengan **38 provinsi** (termasuk provinsi pemekaran Papua) — total **91.599 baris** yang sudah dibundel sebagai dataset seed di `db/seed/data/regions.csv.gz`. Semua relasi FK wilayah mengacu ke `regions.code` (kode bertitik, mis. `34.04.15.2001`). Lihat `docs/erd.md` §1 dan `docs/masjid-simas.md`.
 
 ---
 
@@ -90,11 +90,12 @@ osmium tags-filter indonesia-latest.osm.pbf \
 osmium export filtered_poi.osm.pbf --geometry-types=point -o master_poi_indonesia.json
 ```
 
-### 4.3 Data Kemenag / Kemendikbud (Pesantren & Sekolah)
+### 4.3 Data Kemenag / Kemendikbud (Masjid, Pesantren & Sekolah)
 
+- **SIMAS Kemenag** (https://simas.kemenag.go.id) — **dataset awal masjid** yang sudah diterima: snapshot 30 Des 2026, **320.293** catatan unik (`card`), 38 provinsi, 503 kab/kota, 6.206 kecamatan, 8 tipologi. Tanpa koordinat/kontak; 57.374 (17,9%) berfoto. Dipetakan 100% ke kode kecamatan Kemendagri, 162.166 baris (50,6%) juga ke desa/kelurahan; disimpan di staging `simas_masjid` lalu dipromosikan bertahap — lihat `docs/masjid-simas.md`.
 - **EMIS Kemenag** (https://emis.kemenag.go.id) — data pesantren resmi (NSM).
 - **PDDikti / Dapodik** — data kampus (kode PT) dan sekolah (NPSN).
-- Format Excel/CSV, dinormalisasi sebelum masuk `db/seed`.
+- Format Excel/CSV, dinormalisasi sebelum masuk staging/seed.
 
 ### 4.4 Pipeline Penyelarasan Wilayah (Spatial Join)
 
@@ -265,7 +266,7 @@ Setiap halaman direktori (6 tipe) memiliki tab:
 
 ### 8.4 Modul Dashboard Agregat
 - Ringkasan nasional/provinsi/kabupaten: kartu total per tipe, persentase terverifikasi, breakdown afiliasi ormas, perbandingan kepadatan antar wilayah.
-- Sumber angka: `mv_stats_kecamatan` (materialized view) yang di-refresh berkala.
+- Sumber angka: `mv_stats_kecamatan` (materialized view) yang di-refresh setelah mutasi data (debounce) atau lewat tombol admin "Segarkan Statistik" — **tanpa cron wajib** (lihat ADR-0008).
 
 ### 8.5 Modul AI Business Intelligence
 - Pertanyaan bebas Bahasa Indonesia → jawaban analitik + tabel/grafik (Recharts).

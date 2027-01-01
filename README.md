@@ -7,11 +7,33 @@ Platform internal pemetaan aset kultural umat di Indonesia (masjid, sekolah, pes
 
 ## Dokumen
 
+### Produk & Data
 | Dokumen | Isi |
 |---------|-----|
 | [`docs/prd.md`](docs/prd.md) | Product Requirements (6 tipe entitas, RBAC, fitur, noindex) |
-| [`docs/erd.md`](docs/erd.md) | Skema database & index |
+| [`docs/erd.md`](docs/erd.md) | Skema database, index, materialized view, staging `simas_masjid` |
+| [`docs/data-dictionary.md`](docs/data-dictionary.md) | Enum, key EAV per tipe, pemetaan sumber data, aturan dedup |
+| [`docs/masjid-simas.md`](docs/masjid-simas.md) | Analisis dataset awal masjid SIMAS (320.293) + pemetaan wilayah 100% kecamatan |
+
+### Teknis & Kontrak
+| Dokumen | Isi |
+|---------|-----|
 | [`docs/trd.md`](docs/trd.md) | Aturan teknis: arsitektur, raw SQL, migrasi/seed, auth OTP, performa |
+| [`docs/api-contract.md`](docs/api-contract.md) | Kontrak endpoint: request/response, error, auth |
+| [`docs/rbac-matrix.md`](docs/rbac-matrix.md) | Matriks akses per peran untuk halaman & endpoint |
+| [`docs/design-system.md`](docs/design-system.md) | Token desain, komponen, pola halaman |
+| [`docs/implementation-plan.md`](docs/implementation-plan.md) | Checklist PR-1…PR-10 + acceptance criteria |
+| [`docs/testing-qa.md`](docs/testing-qa.md) | Strategi test, flow kritis, matriks RBAC, checklist UAT |
+| [`docs/operations-runbook.md`](docs/operations-runbook.md) | Setup env, Neon/Resend/R2, migrasi & seed, tanpa cron wajib, insiden |
+| [`docs/decisions/`](docs/decisions/README.md) | ADR-0001…0009 (keputusan arsitektur) |
+| [`docs/user-guide.md`](docs/user-guide.md) | Panduan pemakaian per peran untuk pelatihan pilot |
+
+### Data Seed
+| Path | Isi |
+|------|-----|
+| [`db/seed/data/regions.csv.gz`](db/seed/data/README.md) | 91.599 wilayah Kemendagri 2025 (38 provinsi, 514 kab/kota, 7.285 kecamatan, 83.762 desa/kelurahan) |
+| `db/seed/data/simas-region-aliases.csv` | Alias ejaan wilayah SIMAS → kode Kemendagri |
+| `scripts/regions/build-dataset.mjs` | Generator deterministik dataset wilayah |
 
 Aturan kontribusi kode ada di [`AGENTS.md`](AGENTS.md).
 
@@ -34,7 +56,7 @@ npm run dev
 | `npm test` | Unit test (Vitest) |
 | `npm run db:generate` | Generate SQL migrasi dari `db/schema.ts` (Drizzle Kit) |
 | `npm run db:migrate` | Terapkan migrasi ke Neon (pakai `DATABASE_URL_UNPOOLED`) |
-| `npm run db:seed` | Seed idempotent: wilayah 38 provinsi + superadmin awal |
+| `npm run db:seed` | Seed idempotent: 91.599 wilayah (dari `db/seed/data/regions.csv.gz`) + superadmin awal |
 
 > Drizzle **hanya** untuk migrasi & seed. Semua query runtime ditulis raw di `db/queries/*.ts` dan dipanggil dari route handler/service.
 

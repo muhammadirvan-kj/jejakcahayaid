@@ -228,15 +228,18 @@ export const sql = neon(process.env.DATABASE_URL!);
     level = EXCLUDED.level, type = EXCLUDED.type,
     lat = EXCLUDED.lat, lng = EXCLUDED.lng, updated_at = NOW();
   ```
-- Batch 5.000 baris per statement; sumber data master wilayah (38 provinsi) ada di `db/seed/data/` (atau diunduh oleh script).
+- Batch 5.000 baris per statement; dataset master wilayah **sudah dibundel** di `db/seed/data/regions.csv.gz` (91.599 baris: 38 provinsi, 514 kab/kota, 7.285 kecamatan, 83.762 desa/kelurahan; Kepmendagri 300.2.2-2430/2025 via `cahyadsn/wilayah` MIT). Generator: `scripts/regions/build-dataset.mjs`; seed membaca file ini (tidak mengunduh saat runtime).
+- `db/seed/regions.ts` wajib streaming/membaca gzip agar tidak memuat 91 ribu baris sebagai objek besar sekaligus.
 - Seed akun awal: superadmin dengan email dari env, `is_active = true`.
+- Dataset awal masjid SIMAS (320.293 baris) **tidak** di-seed ke `locations`; dimuat ke tabel staging `simas_masjid` lewat script import (PR-9) — lihat `docs/masjid-simas.md`.
 
 ### 4.4 Index & Performa Query
 
 - Ikuti index di `docs/erd.md` §4 & §15. Setiap query baru yang menyaring kolom non-index harus diuji `EXPLAIN`.
 - Bounding box selalu `LIMIT` (maks 5000). Direktori memakai keyset pagination (`WHERE (name, id) > ($1, $2) ORDER BY name, id LIMIT $3`) bukan OFFSET besar.
 - Scope wilayah: `region_code = $scope OR region_code LIKE $scope || '.%'`; untuk user nasional tanpa klausa.
-- `mv_stats_kecamatan` di-refresh berkala (pg_cron/Neon atau Vercel Cron route terproteksi) — dashboard membaca MV, bukan agregasi tabel penuh.
+- `mv_stats_kecamatan` **tidak wajib memakai cron**: refresh dipicu setelah batch mutasi lokasi (debounce ±15 menit) atau lewat aksi admin "Segarkan Statistik" / endpoint `POST /api/cron/refresh-stats` terproteksi `CRON_SECRET`. Penjadwalan otomatis (pg_cron/Vercel Cron) bersifat opsional dan bisa ditambahkan nanti tanpa mengubah kode pembaca. Sebelum MV terisi, query statistik fallback ke `locations` (di-cache).
+- Cron lain (cleanup OTP/sesi) juga opsional: pembersihan bisa dilakukan lazy saat query auth (hapus baris kedaluwarsa untuk identifier terkait) atau manual.
 
 ---
 
@@ -405,7 +408,7 @@ Tiga lapis wajib:
 ## 14. Roadmap Implementasi (Bertahap, via PR)
 
 1. **PR Docs** — `docs/prd.md`, `docs/erd.md`, `docs/trd.md`, `AGENTS.md`, `README.md`, `.env.example`.
-2. **PR Fondasi** — dependencies, `db/client.ts`, `db/schema.ts` + migrasi awal, `db/seed` (regions 38 provinsi + superadmin), `lib/env.ts`, script typecheck.
+2. **PR Fondasi** — dependencies, `db/client.ts`, `db/schema.ts` + migrasi awal, `db/seed` (regions 91.599 baris dari `db/seed/data/regions.csv.gz` + superadmin), `lib/env.ts`, script typecheck.
 3. **PR Auth & Keamanan** — OTP Resend, sessions, rate limit, `proxy.ts`, RBAC helpers, halaman login, robots/noindex/headers.
 4. **PR Layout & Navigasi** — shell sidebar/topbar responsif dengan penyaringan menu per role + redirect default.
 5. **PR Peta & Direktori** — bbox API, Leaflet + cluster, direktori per tipe (server table + filter wilayah).
@@ -413,4 +416,4 @@ Tiga lapis wajib:
 7. **PR Deep-Dive & Analitik** — dashboard agregat (MV), statistik wilayah, deep-dive 4 level.
 8. **PR Export & Pengguna** — export CSV/XLSX/PDF/GeoJSON, kelola pengguna (invite via Resend), log aktivitas, notifikasi.
 9. **PR AI BI** — integrasi Claude + validator SQL + role readonly.
-10. **PR Data OSM** — pipeline import OSM + spatial join + bulk insert.
+10. **PR Data OSM & SIMAS** — pipeline import OSM + spatial join + bulk insert, serta import dataset awal masjid SIMAS ke staging `simas_masjid` + promosi bertahap (lihat `docs/masjid-simas.md`).

@@ -40,8 +40,7 @@ Satu tabel untuk semua tingkat: Provinsi (level 1), Kabupaten/Kota (2), Kecamata
 
 ```sql
 CREATE TABLE regions (
-    id           BIGSERIAL PRIMARY KEY,
-    code         VARCHAR(20)  NOT NULL UNIQUE,   -- kode Kemendagri
+    code         VARCHAR(20)  PRIMARY KEY,       -- kode Kemendagri (kunci alami, tanpa id surrogate)
     parent_code  VARCHAR(20)  REFERENCES regions(code) ON DELETE RESTRICT,
     name         VARCHAR(150) NOT NULL,
     level        SMALLINT     NOT NULL CHECK (level BETWEEN 1 AND 4),
@@ -64,7 +63,18 @@ CREATE INDEX idx_regions_code_prefix ON regions(code varchar_pattern_ops);
 CREATE INDEX idx_regions_name_fts    ON regions USING gin(to_tsvector('indonesian', name));
 ```
 
-**Seed:** `db/seed/regions.ts` — idempotent `INSERT ... ON CONFLICT (code) DO UPDATE SET name, parent_code, ...`, batch `UNNEST` 5.000 baris. Sumber: `cahyadsn/wilayah` (38 provinsi, ±514 kab/kota, ±7.277 kecamatan, ±83.762 desa/kelurahan).
+**Seed:** `db/seed/regions.ts` — idempotent `INSERT ... ON CONFLICT (code) DO UPDATE SET name, parent_code, ...`, batch `UNNEST` 5.000 baris. Dataset sudah dibundel di repo: `db/seed/data/regions.csv.gz` (lihat `db/seed/data/README.md`).
+
+| Level | Tipe | Jumlah baris (Kepmendagri 300.2.2-2430/2025) |
+|-------|------|----------------------------------------------|
+| 1 | provinsi | **38** |
+| 2 | kabupaten / kota | **514** (416 kabupaten + 98 kota) |
+| 3 | kecamatan | **7.285** |
+| 4 | desa / kelurahan | **83.762** (75.266 desa + 8.496 kelurahan) |
+| | **Total** | **91.599** |
+
+- Sumber: `cahyadsn/wilayah` (MIT), sesuai Kepmendagri No. 300.2.2-2430 Tahun 2025; `lat/lng/population` tersedia untuk level 1–2 (centroid & penduduk), NULL untuk level 3–4.
+- Kode: format Kemendagri bertitik (`34`, `34.04`, `34.04.15`, `34.04.15.2001`) — konsisten dengan seluruh `region_code` di aplikasi dan dengan hasil pemetaan dataset masjid SIMAS (`docs/masjid-simas.md`).
 
 Contoh kode (format):
 ```sql
@@ -178,13 +188,18 @@ Contoh batas: `otp_req` per email maks 5/jam & jeda 60 detik antar kirim; per IP
 CREATE TABLE locations (
     id              BIGSERIAL PRIMARY KEY,
     region_code     VARCHAR(20)  NOT NULL REFERENCES regions(code) ON DELETE RESTRICT,
-    -- kode desa/kelurahan (level 4)
+    -- Level 3 (kecamatan) atau 4 (desa/kelurahan). Input kontributor/OSM/geocoding wajib level 4;
+    -- import SIMAS boleh level 3 selama desa belum diketahui (di-upgrade saat verifikasi/geocoding).
     type            VARCHAR(20)  NOT NULL
         CHECK (type IN ('mosque','school','pesantren','university','business','ngo')),
     name            VARCHAR(255) NOT NULL,
     address         TEXT,
-    lat             NUMERIC(10,7) NOT NULL,
-    lng             NUMERIC(10,7) NOT NULL,
+    lat             NUMERIC(10,7),              -- NULL bila belum ada koordinat (mis. import SIMAS)
+    lng             NUMERIC(10,7),
+    geo_precision   VARCHAR(12)  NOT NULL DEFAULT 'exact'
+        CHECK (geo_precision IN ('exact','kecamatan','unknown')),
+    -- exact: koordinat titik nyata; kecamatan: hanya centroid kecamatan (tidak ditampilkan sebagai marker presisi);
+    -- unknown: belum ada koordinat (lat/lng NULL, tidak tampil di peta sampai di-geocode)
     status          VARCHAR(20)  NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending','verified','rejected','needs_revision')),
     source          VARCHAR(30)  NOT NULL DEFAULT 'contributor'
@@ -225,7 +240,16 @@ CREATE INDEX idx_locations_verified          ON locations(lat, lng, type) WHERE 
 CREATE INDEX idx_locations_name_fts          ON locations USING gin(to_tsvector('indonesian', name));
 -- 9. Pencarian prefix nama (direktori)
 CREATE INDEX idx_locations_name_prefix       ON locations(name varchar_pattern_ops);
+-- 10. Dedup import: NPSN/NSM/kode PT/card SIMAS unik per tipe
+CREATE UNIQUE INDEX idx_locations_type_external_ref ON locations(type, external_ref) WHERE external_ref IS NOT NULL;
+-- 11. Peta publik hanya butuh titik berkoordinat
+CREATE INDEX idx_locations_geocoded         ON locations(type, status) WHERE lat IS NOT NULL AND lng IS NOT NULL;
 ```
+
+**Aturan `region_code` & koordinat:**
+- Input kontributor/admin: `region_code` wajib level 4 dan `lat/lng` wajib (dalam wilayah Indonesia), `geo_precision='exact'`.
+- Import SIMAS: `region_code` level 4 bila desa/kelurahan berhasil diekstrak dari alamat (162.166 dari 320.293 baris, 50,6%), sisanya level 3 (kecamatan); `lat/lng` NULL + `geo_precision='unknown'` sampai di-geocode. Lokasi tanpa koordinat tidak ditampilkan di peta marker, tetapi tetap dihitung di statistik wilayah.
+- Query statistik mengelompokkan berdasarkan `LEFT(l.region_code, 8)` (kode kecamatan) sehingga level 3 maupun 4 terhitung ke kecamatan yang sama.
 
 **Metadata khusus per tipe** (jenjang, akreditasi, sektor, skala usaha, omzet, kategori NGO, legalitas, dll) disimpan di `location_attributes` — lihat §6 — agar tabel `locations` tidak melebar.
 
@@ -408,9 +432,48 @@ CREATE INDEX idx_notif_created_at ON notifications(created_at DESC);
 
 ---
 
+## 11A. Tabel Staging `simas_masjid` — Dataset Awal Masjid (SIMAS Kemenag)
+
+Dataset awal masjid dari SIMAS (snapshot 30 Des 2026, 320.293 `card` unik — lihat `docs/masjid-simas.md`) **tidak langsung** dimasukkan ke antrian verifikasi. Data mentah + hasil pemetaan wilayah disimpan di tabel staging terpisah, lalu dipromosikan ke `locations` per batch/wilayah setelah deduplikasi & geocoding.
+
+```sql
+CREATE TABLE simas_masjid (
+    card              VARCHAR(40)  PRIMARY KEY,      -- nomor registrasi SIMAS (unik, 320.293)
+    name              VARCHAR(255) NOT NULL,
+    typologi          VARCHAR(60)  NOT NULL,          -- 8 nilai SIMAS (lihat data-dictionary §2.7)
+    address           TEXT,
+    image_url         VARCHAR(500),
+    prov_code         VARCHAR(20)  NOT NULL REFERENCES regions(code),  -- level 1 hasil mapping
+    kab_code          VARCHAR(20)  NOT NULL REFERENCES regions(code),  -- level 2
+    kec_code          VARCHAR(20)  NOT NULL REFERENCES regions(code),  -- level 3
+    desa_code         VARCHAR(20)  REFERENCES regions(code),           -- level 4 bila terekstrak dari alamat
+    provinsi_raw      VARCHAR(150) NOT NULL,         -- teks asli SIMAS (audit)
+    kabupaten_raw     VARCHAR(150) NOT NULL,
+    kecamatan_raw     VARCHAR(150) NOT NULL,
+    promotion_status  VARCHAR(20)  NOT NULL DEFAULT 'unpromoted'
+        CHECK (promotion_status IN ('unpromoted','promoted','duplicate','excluded')),
+    location_id       BIGINT       REFERENCES locations(id) ON DELETE SET NULL, -- hasil promosi
+    matched_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_simas_kec    ON simas_masjid(kec_code);
+CREATE INDEX idx_simas_desa   ON simas_masjid(desa_code);
+CREATE INDEX idx_simas_status ON simas_masjid(promotion_status);
+```
+
+**Alur konsistensi data (penting):**
+1. `db/seed/regions` → 91.599 wilayah Kemendagri.
+2. `simas_masjid` di-upsert dengan `prov_code/kab_code/kec_code` hasil mapping nama SIMAS → kode Kemendagri (100% 6.206 nama kecamatan terpetakan; alias di `db/seed/data/simas-region-aliases.csv`).
+3. Promosi `simas_masjid` → `locations`: `type='mosque'`, `source='kemenag_import'`, `external_ref = card`, `region_code = COALESCE(desa_code, kec_code)`, `lat/lng = NULL`, `geo_precision='unknown'`, `status='pending'`, attributes `tipologi_simas` & `status_registrasi='simas'`. Dedup terhadap `external_ref`, `osm_id`, dan kandidat nama+jarak sebelum insert.
+4. Verifikasi/geocoding (kontributor/admin/OSM): koordinat diisi, `geo_precision='exact'`, desa di-upgrade ke level 4 bila diketahui, baru tampil di peta marker.
+5. Antrian verifikasi default **tidak** menampilkan `source='kemenag_import'` (320 ribu item akan membanjiri); verifikasi massal per kecamatan tersedia sebagai aksi khusus admin wilayah.
+
+---
+
 ## 12. Materialized View `mv_stats_kecamatan`
 
-Agregat per kecamatan (level 3) untuk dashboard, deep-dive, dan AI BI. Refresh berkala (pg_cron atau Vercel Cron, tiap 15 menit) dengan `REFRESH MATERIALIZED VIEW CONCURRENTLY`.
+Agregat per kecamatan (level 3) untuk dashboard, deep-dive, dan AI BI. **Cron bukan keharusan:** refresh dilakukan (a) setelah batch verifikasi/edit lokasi (debounce, mis. maksimal sekali per 15 menit per instance) atau (b) lewat aksi admin "Segarkan Statistik" / `POST /api/cron/refresh-stats` yang diproteksi `CRON_SECRET` bila nanti dijadwalkan (Vercel Cron / pg_cron opsional). Sebelum MV pertama kali ter-refresh, query statistik boleh fallback langsung ke `locations` (di-cache).
 
 ```sql
 CREATE MATERIALIZED VIEW mv_stats_kecamatan AS
@@ -435,12 +498,11 @@ SELECT
     COUNT(*) FILTER (WHERE l.type = 'ngo'        AND l.status = 'pending')  AS ngo_pending,
     COUNT(*)                                                                AS total_all,
     MAX(l.updated_at)                                                       AS last_updated
-FROM regions r4
-JOIN regions r3 ON r3.code = r4.parent_code
+FROM regions r3
 JOIN regions r2 ON r2.code = r3.parent_code
-JOIN regions r1 ON r2.code = r2.parent_code
-LEFT JOIN locations l ON l.region_code = r4.code
-WHERE r4.level = 4
+JOIN regions r1 ON r2.code = r1.parent_code
+LEFT JOIN locations l ON LEFT(l.region_code, 8) = r3.code   -- level 3 maupun level 4 masuk ke kecamatan yang sama
+WHERE r3.level = 3
 GROUP BY r3.code, r3.name, r2.code, r2.name, r1.code, r1.name
 WITH DATA;
 
@@ -449,7 +511,7 @@ CREATE INDEX idx_mv_stats_prov       ON mv_stats_kecamatan(provinsi_code);
 CREATE INDEX idx_mv_stats_kab        ON mv_stats_kecamatan(kabkota_code);
 ```
 
-Agregat level provinsi/kabupaten dihitung dengan `GROUP BY provinsi_code` / `kabkota_code` di atas MV.
+Agregat level provinsi/kabupaten dihitung dengan `GROUP BY provinsi_code` / `kabkota_code` di atas MV. `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_stats_kecamatan` membutuhkan unique index di atas (sudah ada) dan boleh dipanggil kapan pun; tanpa cron pun statistik tetap benar setelah refresh manual/otomatis pasca-mutasi.
 
 ---
 
@@ -474,7 +536,7 @@ ALTER ROLE ai_readonly SET statement_timeout = '10s';
 ┌──────────────────────┬──────────────┬─────────────────────────────────────────┐
 │ TABEL                │ PK           │ FK UTAMA                                │
 ├──────────────────────┼──────────────┼─────────────────────────────────────────┤
-│ regions              │ id BIGSERIAL │ parent_code → regions(code)             │
+│ regions              │ code VARCHAR │ parent_code → regions(code)             │
 │ users                │ id BIGSERIAL │ region_code → regions(code)             │
 │                      │              │ invited_by  → users(id)                 │
 │ otp_codes            │ id BIGSERIAL │ user_id → users(id)                     │
@@ -492,15 +554,20 @@ ALTER ROLE ai_readonly SET statement_timeout = '10s';
 │ activity_logs        │ id BIGSERIAL │ user_id → users(id)                     │
 │ ai_bi_sessions       │ id BIGSERIAL │ user_id → users(id)                     │
 │ notifications        │ id BIGSERIAL │ user_id → users(id)                     │
+│ simas_masjid         │ card (varchar│ prov/kab/kec/desa_code → regions(code)  │
+│ (staging)            │  PK)         │ location_id → locations(id)             │
 │ mv_stats_kecamatan   │ (view)       │ —                                       │
 └──────────────────────┴──────────────┴─────────────────────────────────────────┘
 ```
+
+> `regions` memakai `code` (Kemendagri) sebagai PRIMARY KEY (lihat §1); diagram di atas hanya meringkas.
 
 ---
 
 ## 15. Catatan Optimasi
 
-- **Bounding box**: `WHERE lat BETWEEN $1 AND $2 AND lng BETWEEN $3 AND $4 AND status = 'verified' AND type = $5` harus memakai `idx_locations_type_status_geo` atau `idx_locations_verified` (verifikasi dengan `EXPLAIN`).
+- **Bounding box**: `WHERE lat BETWEEN $1 AND $2 AND lng BETWEEN $3 AND $4 AND status = 'verified' AND type = $5` harus memakai `idx_locations_type_status_geo` atau `idx_locations_verified` (verifikasi dengan `EXPLAIN`). PostgreSQL otomatis mengecualikan baris dengan `lat/lng IS NULL` (data SIMAS yang belum di-geocode).
+- **Volume SIMAS**: 320.293 masjid berada di `simas_masjid` (staging) sampai dipromosikan; `locations` tidak dibanjiri data mentah.
 - **Scope wilayah**: `region_code LIKE $scope || '.%'` atau `region_code = $scope` untuk desa; index `varchar_pattern_ops` pada `locations.region_code` bila query wilayah sering.
 - **Partisi** (> 5 juta baris): partisi `locations` per provinsi dapat dipertimbangkan kemudian; jangan dilakukan prematur.
 - **Koneksi**: runtime memakai driver HTTP `@neondatabase/serverless`; migrasi memakai `DATABASE_URL_UNPOOLED`.
