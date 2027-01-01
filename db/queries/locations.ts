@@ -1,6 +1,50 @@
 import "server-only";
 import { query } from "@/lib/db";
 import { validateCoordinate } from "@/lib/geo";
+import { IPMI_DIMENSIONS } from "@/lib/ipmi";
+
+function buildIpmiChecklistConditions(
+  dimKey: string,
+  indicatorIds: string[],
+  params: unknown[]
+): string[] | null {
+  const dim = IPMI_DIMENSIONS.find((d) => d.key === dimKey);
+  if (!dim) return null;
+  const conds: string[] = [];
+  for (const indId of indicatorIds) {
+    const ind = dim.indicators.find((i) => i.id === indId);
+    if (!ind) continue;
+    params.push(ind.id);
+    const indIdx = params.length;
+    if (ind.syncFieldKey) {
+      params.push(ind.syncFieldKey);
+      const syncIdx = params.length;
+      conds.push(
+        `(EXISTS (
+          SELECT 1 FROM location_field_values lfv
+          JOIN field_definitions fd ON fd.id = lfv.field_id
+          WHERE lfv.location_id = l.id AND fd.key = 'ipmi_checklist'
+            AND (lfv.value_json ->> $${indIdx}) = 'true'
+        ) OR EXISTS (
+          SELECT 1 FROM location_field_values lfv
+          JOIN field_definitions fd ON fd.id = lfv.field_id
+          WHERE lfv.location_id = l.id AND fd.key = $${syncIdx}
+            AND lfv.value_boolean = true
+        ))`
+      );
+    } else {
+      conds.push(
+        `EXISTS (
+          SELECT 1 FROM location_field_values lfv
+          JOIN field_definitions fd ON fd.id = lfv.field_id
+          WHERE lfv.location_id = l.id AND fd.key = 'ipmi_checklist'
+            AND (lfv.value_json ->> $${indIdx}) = 'true'
+        )`
+      );
+    }
+  }
+  return conds;
+}
 
 export type DynamicFieldFilterValue =
   | string
@@ -92,6 +136,11 @@ export async function listLocations(input: ListLocationsParams) {
           .map((v) => String(v).trim())
           .filter(Boolean);
         if (cleaned.length === 0) continue;
+        const ipmiConds = buildIpmiChecklistConditions(key, cleaned, params);
+        if (ipmiConds !== null) {
+          for (const c of ipmiConds) where.push(c);
+          continue;
+        }
         params.push(key);
         const keyIdx = params.length;
         params.push(cleaned);
@@ -433,6 +482,11 @@ export async function listMapPoints(input: {
       } else if (Array.isArray(val)) {
         const cleaned = val.map((v) => String(v).trim()).filter(Boolean);
         if (cleaned.length === 0) continue;
+        const ipmiConds = buildIpmiChecklistConditions(key, cleaned, params);
+        if (ipmiConds !== null) {
+          for (const c of ipmiConds) baseWhere.push(c);
+          continue;
+        }
         params.push(key);
         const keyIdx = params.length;
         params.push(cleaned);

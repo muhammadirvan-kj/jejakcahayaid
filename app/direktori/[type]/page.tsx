@@ -30,6 +30,7 @@ import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
 import { useRegionScope } from "@/lib/useRegionScope";
+import { IPMI_DIMENSIONS } from "@/lib/ipmi";
 
 interface LocationRow {
   id: string;
@@ -826,6 +827,33 @@ export default function DirektoriTypePage() {
                                 { value: "false", label: "Tidak" },
                               ]}
                               placeholder="Semua"
+                            />
+                          </div>
+                        );
+                      }
+
+                      const ipmiDim = IPMI_DIMENSIONS.find(
+                        (d) => d.key === f.key
+                      );
+                      if (ipmiDim) {
+                        const selected = Array.isArray(val)
+                          ? val
+                          : typeof val === "string" && val
+                            ? [val]
+                            : [];
+                        return (
+                          <div key={f.key}>
+                            <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                              {f.label} (Ceklis Indikator)
+                            </label>
+                            <MultiCheckSelect
+                              values={selected}
+                              onChange={(vals) => setDynamicMulti(f.key, vals)}
+                              options={ipmiDim.indicators.map((ind) => ({
+                                value: ind.id,
+                                label: ind.label,
+                              }))}
+                              placeholder={`Pilih indikator ${ipmiDim.label}...`}
                             />
                           </div>
                         );

@@ -19,6 +19,7 @@ import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { DataTableSearch } from "@/components/ui/DataTableControls";
+import { IPMI_DIMENSIONS } from "@/lib/ipmi";
 
 export interface MapSummary {
   total: number;
@@ -672,6 +673,33 @@ export default function InteractiveMap({
                             { value: "false", label: "Tidak" },
                           ]}
                           placeholder="Semua"
+                        />
+                      </div>
+                    );
+                  }
+                  const ipmiDim = IPMI_DIMENSIONS.find((d) => d.key === f.key);
+                  if (ipmiDim) {
+                    const selected = Array.isArray(val) ? val : [];
+                    return (
+                      <div key={f.key}>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                          {f.label} (Ceklis Indikator)
+                        </label>
+                        <MultiCheckSelect
+                          values={selected}
+                          onChange={(vals) =>
+                            setDynamicFilters((prev) => {
+                              const next = { ...prev };
+                              if (vals.length === 0) delete next[f.key];
+                              else next[f.key] = vals;
+                              return next;
+                            })
+                          }
+                          options={ipmiDim.indicators.map((ind) => ({
+                            value: ind.id,
+                            label: ind.label,
+                          }))}
+                          placeholder={`Pilih indikator ${ipmiDim.label}...`}
                         />
                       </div>
                     );
