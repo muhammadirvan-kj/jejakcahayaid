@@ -14,6 +14,7 @@ import {
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
 import SimasStagingTable from "@/components/direktori/SimasStagingTable";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface LocationRow {
   id: string;
@@ -165,20 +166,22 @@ export default function DirektoriTypePage() {
           }}
           placeholder={`Cari nama ${meta.label.toLowerCase()}...`}
         />
-        <select
+        <SearchableSelect
           value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
+          onChange={(v) => {
+            setStatusFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Status</option>
-          <option value="verified">Terverifikasi</option>
-          <option value="pending">Pending</option>
-          <option value="needs_revision">Perlu Revisi</option>
-          <option value="rejected">Ditolak</option>
-        </select>
+          options={[
+            { value: "", label: "Semua Status" },
+            { value: "verified", label: "Terverifikasi" },
+            { value: "pending", label: "Pending" },
+            { value: "needs_revision", label: "Perlu Revisi" },
+            { value: "rejected", label: "Ditolak" },
+          ]}
+          placeholder="Semua Status"
+          className="w-44"
+        />
       </div>
 
       {editRow && (
@@ -215,16 +218,16 @@ export default function DirektoriTypePage() {
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                 Status
               </label>
-              <select
+              <SearchableSelect
                 value={editStatus}
-                onChange={(e) => setEditStatus(e.target.value)}
-                className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm"
-              >
-                <option value="verified">Terverifikasi</option>
-                <option value="pending">Pending</option>
-                <option value="needs_revision">Perlu Revisi</option>
-                <option value="rejected">Ditolak</option>
-              </select>
+                onChange={setEditStatus}
+                options={[
+                  { value: "verified", label: "Terverifikasi" },
+                  { value: "pending", label: "Pending" },
+                  { value: "needs_revision", label: "Perlu Revisi" },
+                  { value: "rejected", label: "Ditolak" },
+                ]}
+              />
             </div>
           </div>
           <div className="flex gap-2">

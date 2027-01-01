@@ -6,6 +6,7 @@ import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface UserRow {
   id: string;
@@ -235,33 +236,30 @@ export default function PenggunaPage() {
           }}
           placeholder="Cari nama, email, atau wilayah..."
         />
-        <select
+        <SearchableSelect
           value={roleFilter}
-          onChange={(e) => {
-            setRoleFilter(e.target.value);
+          onChange={(v) => {
+            setRoleFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Role</option>
-          {ROLES.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-        <select
+          options={[{ value: "", label: "Semua Role" }, ...ROLES]}
+          placeholder="Semua Role"
+          className="w-44"
+        />
+        <SearchableSelect
           value={activeFilter}
-          onChange={(e) => {
-            setActiveFilter(e.target.value);
+          onChange={(v) => {
+            setActiveFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Status</option>
-          <option value="true">Aktif</option>
-          <option value="false">Nonaktif</option>
-        </select>
+          options={[
+            { value: "", label: "Semua Status" },
+            { value: "true", label: "Aktif" },
+            { value: "false", label: "Nonaktif" },
+          ]}
+          placeholder="Semua Status"
+          className="w-40"
+        />
         <button
           type="button"
           onClick={() => {
@@ -319,10 +317,9 @@ export default function PenggunaPage() {
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                 Role
               </label>
-              <select
+              <SearchableSelect
                 value={role}
-                onChange={(e) => {
-                  const nextRole = e.target.value;
+                onChange={(nextRole) => {
                   setRole(nextRole);
                   if (nextRole === "superadmin") {
                     setProvCode("");
@@ -332,38 +329,31 @@ export default function PenggunaPage() {
                     setKabCode("");
                   }
                 }}
-                className={inputClass}
-              >
-                {ROLES.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
+                options={ROLES}
+                placeholder="Pilih Role"
+              />
             </div>
             {role !== "superadmin" && (
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                   Provinsi *
                 </label>
-                <select
+                <SearchableSelect
                   value={provCode}
-                  onChange={(e) => {
-                    const p = e.target.value;
+                  onChange={(p) => {
                     setProvCode(p);
                     setKabCode("");
                     loadKabs(p);
                   }}
-                  required
-                  className={inputClass}
-                >
-                  <option value="">-- Pilih Provinsi --</option>
-                  {provs.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.name} ({p.code})
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "-- Pilih Provinsi --" },
+                    ...provs.map((p) => ({
+                      value: p.code,
+                      label: `${p.name} (${p.code})`,
+                    })),
+                  ]}
+                  placeholder="-- Pilih Provinsi --"
+                />
               </div>
             )}
             {role === "admin_kabkota" && (
@@ -371,20 +361,19 @@ export default function PenggunaPage() {
                 <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                   Kabupaten / Kota *
                 </label>
-                <select
+                <SearchableSelect
                   value={kabCode}
-                  onChange={(e) => setKabCode(e.target.value)}
-                  required
+                  onChange={setKabCode}
                   disabled={!provCode}
-                  className={`${inputClass} disabled:opacity-50`}
-                >
-                  <option value="">-- Pilih Kab/Kota --</option>
-                  {kabs.map((k) => (
-                    <option key={k.code} value={k.code}>
-                      {k.name} ({k.code})
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "-- Pilih Kab/Kota --" },
+                    ...kabs.map((k) => ({
+                      value: k.code,
+                      label: `${k.name} (${k.code})`,
+                    })),
+                  ]}
+                  placeholder="-- Pilih Kab/Kota --"
+                />
               </div>
             )}
           </div>

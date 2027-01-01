@@ -15,6 +15,7 @@ import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import MarkingMapWrapper from "@/components/marking/MarkingMapWrapper";
 import type { MarkingItem } from "@/components/marking/MarkingMap";
 
@@ -279,34 +280,34 @@ export default function TugasMarkingPage() {
                 placeholder="Cari masjid atau wilayah..."
               />
             )}
-            <select
+            <SearchableSelect
               value={markingFilter}
-              onChange={(e) => {
-                setMarkingFilter(e.target.value);
+              onChange={(v) => {
+                setMarkingFilter(v);
                 setPage(1);
               }}
-              className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-            >
-              <option value="">Semua Status Marking</option>
-              <option value="unmarked">Belum Di-marking</option>
-              <option value="marked">Sudah Di-marking</option>
-            </select>
+              options={[
+                { value: "", label: "Semua Status Marking" },
+                { value: "unmarked", label: "Belum Di-marking" },
+                { value: "marked", label: "Sudah Di-marking" },
+              ]}
+              placeholder="Semua Status Marking"
+              className="w-52"
+            />
             {tab === "table" && (
-              <select
+              <SearchableSelect
                 value={levelFilter}
-                onChange={(e) => {
-                  setLevelFilter(e.target.value);
+                onChange={(v) => {
+                  setLevelFilter(v);
                   setPage(1);
                 }}
-                className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-              >
-                <option value="">Semua Level</option>
-                {LEVELS.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Semua Level" },
+                  ...LEVELS.map((l) => ({ value: l, label: l })),
+                ]}
+                placeholder="Semua Level"
+                className="w-40"
+              />
             )}
           </div>
         )}
@@ -487,19 +488,13 @@ export default function TugasMarkingPage() {
                     <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                       Level Masjid (0–5) *
                     </label>
-                    <select
+                    <SearchableSelect
                       value={String(formVals.level_masjid || "Level 1")}
-                      onChange={(e) =>
-                        setFormVals((p) => ({ ...p, level_masjid: e.target.value }))
+                      onChange={(v) =>
+                        setFormVals((p) => ({ ...p, level_masjid: v }))
                       }
-                      className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm"
-                    >
-                      {LEVELS.map((l) => (
-                        <option key={l} value={l}>
-                          {l}
-                        </option>
-                      ))}
-                    </select>
+                      options={LEVELS.map((l) => ({ value: l, label: l }))}
+                    />
                   </div>
                   <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
                     <div className="text-[11px] font-semibold uppercase text-emerald-600 dark:text-emerald-400">

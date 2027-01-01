@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Save } from "lucide-react";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface RegionOption {
   code: string;
@@ -172,56 +173,47 @@ export default function TambahLokasiPage() {
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                 Provinsi *
               </label>
-              <select
+              <SearchableSelect
                 value={provCode}
-                onChange={(e) => setProvCode(e.target.value)}
-                className={inputClass}
-              >
-                <option value="">Pilih Provinsi</option>
-                {provs.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setProvCode}
+                options={[
+                  { value: "", label: "Pilih Provinsi" },
+                  ...provs.map((p) => ({ value: p.code, label: p.name })),
+                ]}
+                placeholder="Pilih Provinsi"
+              />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                 Kabupaten / Kota *
               </label>
-              <select
+              <SearchableSelect
                 value={kabCode}
-                onChange={(e) => setKabCode(e.target.value)}
+                onChange={setKabCode}
                 disabled={!provCode}
-                className={`${inputClass} disabled:opacity-50`}
-              >
-                <option value="">Pilih Kab/Kota</option>
-                {kabs.map((k) => (
-                  <option key={k.code} value={k.code}>
-                    {k.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Pilih Kab/Kota" },
+                  ...kabs.map((k) => ({ value: k.code, label: k.name })),
+                ]}
+                placeholder="Pilih Kab/Kota"
+              />
             </div>
 
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                 Kecamatan *
               </label>
-              <select
+              <SearchableSelect
                 value={kecCode}
-                onChange={(e) => setKecCode(e.target.value)}
+                onChange={setKecCode}
                 disabled={!kabCode}
-                className={`${inputClass} disabled:opacity-50`}
-              >
-                <option value="">Pilih Kecamatan</option>
-                {kecs.map((k) => (
-                  <option key={k.code} value={k.code}>
-                    {k.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Pilih Kecamatan" },
+                  ...kecs.map((k) => ({ value: k.code, label: k.name })),
+                ]}
+                placeholder="Pilih Kecamatan"
+              />
             </div>
 
             <div>
@@ -299,38 +291,36 @@ export default function TambahLokasiPage() {
                     {f.label}
                   </label>
                   {f.field_type === "select" && Array.isArray(f.options) ? (
-                    <select
+                    <SearchableSelect
                       value={dynValues[f.key] ?? ""}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         setDynValues((prev) => ({
                           ...prev,
-                          [f.key]: e.target.value,
+                          [f.key]: v,
                         }))
                       }
-                      className={inputClass}
-                    >
-                      <option value="">— Pilih —</option>
-                      {f.options.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "— Pilih —" },
+                        ...f.options.map((opt) => ({ value: opt, label: opt })),
+                      ]}
+                      placeholder="— Pilih —"
+                    />
                   ) : f.field_type === "boolean" ? (
-                    <select
+                    <SearchableSelect
                       value={dynValues[f.key] ?? ""}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         setDynValues((prev) => ({
                           ...prev,
-                          [f.key]: e.target.value,
+                          [f.key]: v,
                         }))
                       }
-                      className={inputClass}
-                    >
-                      <option value="">— Pilih —</option>
-                      <option value="true">Ya</option>
-                      <option value="false">Tidak</option>
-                    </select>
+                      options={[
+                        { value: "", label: "— Pilih —" },
+                        { value: "true", label: "Ya" },
+                        { value: "false", label: "Tidak" },
+                      ]}
+                      placeholder="— Pilih —"
+                    />
                   ) : (
                     <input
                       type={

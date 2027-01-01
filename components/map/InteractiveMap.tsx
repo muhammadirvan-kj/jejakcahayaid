@@ -5,6 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MapPin, RefreshCw } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 export interface MapPoint {
   id: string;
@@ -163,28 +164,27 @@ export default function InteractiveMap({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <SearchableSelect
             value={prov}
-            onChange={(e) => setProv(e.target.value)}
-            className="h-9 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-xs text-[var(--text-main)] outline-none focus:border-emerald-500"
-          >
-            <option value="">Semua Provinsi</option>
-            {provinces.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={setProv}
+            options={[
+              { value: "", label: "Semua Provinsi" },
+              ...provinces.map((p) => ({ value: p.code, label: p.name })),
+            ]}
+            placeholder="Semua Provinsi"
+            className="w-48"
+          />
 
-          <select
-            value={limit}
-            onChange={(e) => setLimit(Number(e.target.value))}
-            className="h-9 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-xs text-[var(--text-main)] outline-none focus:border-emerald-500"
-          >
-            <option value={500}>500 titik</option>
-            <option value={1000}>1.000 titik</option>
-            <option value={2000}>2.000 titik</option>
-          </select>
+          <SearchableSelect
+            value={String(limit)}
+            onChange={(v) => setLimit(Number(v))}
+            options={[
+              { value: "500", label: "500 titik" },
+              { value: "1000", label: "1.000 titik" },
+              { value: "2000", label: "2.000 titik" },
+            ]}
+            className="w-36"
+          />
 
           <button
             type="button"

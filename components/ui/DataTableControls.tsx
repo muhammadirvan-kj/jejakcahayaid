@@ -3,6 +3,7 @@
 import React from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 export const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
 
@@ -61,23 +62,21 @@ export function DataTablePagination({
           </strong>{" "}
           data
         </span>
-        <label className="inline-flex items-center gap-1.5">
+        <div className="inline-flex items-center gap-1.5">
           <span>Baris:</span>
-          <select
-            value={pageSize}
-            onChange={(e) => {
-              onPageSizeChange(Number(e.target.value));
+          <SearchableSelect
+            value={String(pageSize)}
+            onChange={(v) => {
+              onPageSizeChange(Number(v));
               onPageChange(1);
             }}
-            className="h-8 rounded-lg border border-[var(--border-color)] bg-[var(--input-bg)] px-2 text-xs text-[var(--text-main)] outline-none focus:border-emerald-500"
-          >
-            {PAGE_SIZE_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={PAGE_SIZE_OPTIONS.map((n) => ({
+              value: String(n),
+              label: String(n),
+            }))}
+            className="w-24"
+          />
+        </div>
       </div>
 
       <div className="flex items-center gap-2">

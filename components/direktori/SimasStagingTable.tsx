@@ -7,6 +7,7 @@ import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface SimasRow {
   card: string;
@@ -121,61 +122,57 @@ export default function SimasStagingTable() {
           }}
           placeholder="Cari nama masjid atau nomor SIMAS..."
         />
-        <select
+        <SearchableSelect
           value={provCode}
-          onChange={(e) => handleProvChange(e.target.value)}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Provinsi</option>
-          {provs.map((p) => (
-            <option key={p.code} value={p.code}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={handleProvChange}
+          options={[
+            { value: "", label: "Semua Provinsi" },
+            ...provs.map((p) => ({ value: p.code, label: p.name })),
+          ]}
+          placeholder="Semua Provinsi"
+          className="w-48"
+        />
+        <SearchableSelect
           value={kabCode}
-          onChange={(e) => handleKabChange(e.target.value)}
+          onChange={handleKabChange}
           disabled={!provCode}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500 disabled:opacity-50"
-        >
-          <option value="">Semua Kab/Kota</option>
-          {kabs.map((k) => (
-            <option key={k.code} value={k.code}>
-              {k.name}
-            </option>
-          ))}
-        </select>
-        <select
+          options={[
+            { value: "", label: "Semua Kab/Kota" },
+            ...kabs.map((k) => ({ value: k.code, label: k.name })),
+          ]}
+          placeholder="Semua Kab/Kota"
+          className="w-48"
+        />
+        <SearchableSelect
           value={kecCode}
-          onChange={(e) => {
-            setKecCode(e.target.value);
+          onChange={(v) => {
+            setKecCode(v);
             setPage(1);
           }}
           disabled={!kabCode}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500 disabled:opacity-50"
-        >
-          <option value="">Semua Kecamatan</option>
-          {kecs.map((k) => (
-            <option key={k.code} value={k.code}>
-              {k.name}
-            </option>
-          ))}
-        </select>
-        <select
+          options={[
+            { value: "", label: "Semua Kecamatan" },
+            ...kecs.map((k) => ({ value: k.code, label: k.name })),
+          ]}
+          placeholder="Semua Kecamatan"
+          className="w-48"
+        />
+        <SearchableSelect
           value={coordQuality}
-          onChange={(e) => {
-            setCoordQuality(e.target.value);
+          onChange={(v) => {
+            setCoordQuality(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Koordinat</option>
-          <option value="ok">Akurat (ok)</option>
-          <option value="duplicate">Duplikat</option>
-          <option value="out_of_bounds">Luar Batas</option>
-          <option value="missing">Belum Ada</option>
-        </select>
+          options={[
+            { value: "", label: "Semua Koordinat" },
+            { value: "ok", label: "Akurat (ok)" },
+            { value: "duplicate", label: "Duplikat" },
+            { value: "out_of_bounds", label: "Luar Batas" },
+            { value: "missing", label: "Belum Ada" },
+          ]}
+          placeholder="Semua Koordinat"
+          className="w-44"
+        />
       </div>
 
       {/* Table */}

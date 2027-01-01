@@ -11,6 +11,7 @@ import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface QueueRow {
   id: string;
@@ -86,33 +87,35 @@ export default function AntrianVerifikasiPage() {
           }}
           placeholder="Cari nama lokasi di antrian..."
         />
-        <select
+        <SearchableSelect
           value={typeFilter}
-          onChange={(e) => {
-            setTypeFilter(e.target.value);
+          onChange={(v) => {
+            setTypeFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Segmen</option>
-          {(Object.keys(ENTITY_CONFIG) as LocationType[]).map((t) => (
-            <option key={t} value={t}>
-              {ENTITY_CONFIG[t].label}
-            </option>
-          ))}
-        </select>
-        <select
+          options={[
+            { value: "", label: "Semua Segmen" },
+            ...(Object.keys(ENTITY_CONFIG) as LocationType[]).map((t) => ({
+              value: t,
+              label: ENTITY_CONFIG[t].label,
+            })),
+          ]}
+          placeholder="Semua Segmen"
+          className="w-44"
+        />
+        <SearchableSelect
           value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
+          onChange={(v) => {
+            setStatusFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="pending,needs_revision">Pending &amp; Revisi</option>
-          <option value="pending">Pending saja</option>
-          <option value="needs_revision">Perlu Revisi saja</option>
-        </select>
+          options={[
+            { value: "pending,needs_revision", label: "Pending & Revisi" },
+            { value: "pending", label: "Pending saja" },
+            { value: "needs_revision", label: "Perlu Revisi saja" },
+          ]}
+          className="w-48"
+        />
       </div>
 
       <div className="overflow-hidden rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)]">

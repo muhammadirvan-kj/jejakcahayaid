@@ -7,6 +7,7 @@ import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface PeriodRow {
   id: string;
@@ -191,21 +192,19 @@ export default function OkrPage() {
           }}
           placeholder="Cari Key Result atau field sumber..."
         />
-        <select
+        <SearchableSelect
           value={objFilter}
-          onChange={(e) => {
-            setObjFilter(e.target.value);
+          onChange={(v) => {
+            setObjFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Objective</option>
-          {objectives.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.title}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "Semua Objective" },
+            ...objectives.map((o) => ({ value: o.id, label: o.title })),
+          ]}
+          placeholder="Semua Objective"
+          className="w-56"
+        />
         <button
           type="button"
           onClick={() => (showKrForm ? resetForm() : setShowKrForm(true))}
@@ -229,18 +228,15 @@ export default function OkrPage() {
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                 Objective *
               </label>
-              <select
+              <SearchableSelect
                 value={krObjId}
-                onChange={(e) => setKrObjId(e.target.value)}
-                required
-                className={inputClass}
-              >
-                {objectives.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.title}
-                  </option>
-                ))}
-              </select>
+                onChange={setKrObjId}
+                options={objectives.map((o) => ({
+                  value: o.id,
+                  label: o.title,
+                }))}
+                placeholder="Pilih Objective"
+              />
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">

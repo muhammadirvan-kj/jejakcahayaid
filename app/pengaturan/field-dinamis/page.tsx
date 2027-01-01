@@ -6,6 +6,7 @@ import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface FieldRow {
   id: string;
@@ -249,17 +250,11 @@ export default function FieldDinamisPage() {
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                 Tipe Data
               </label>
-              <select
+              <SearchableSelect
                 value={fieldType}
-                onChange={(e) => setFieldType(e.target.value)}
-                className={inputClass}
-              >
-                {TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                onChange={setFieldType}
+                options={TYPES.map((t) => ({ value: t, label: t }))}
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
@@ -346,48 +341,46 @@ export default function FieldDinamisPage() {
           }}
           placeholder="Cari label, key, atau grup field..."
         />
-        <select
+        <SearchableSelect
           value={groupFilter}
-          onChange={(e) => {
-            setGroupFilter(e.target.value);
+          onChange={(v) => {
+            setGroupFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Grup</option>
-          {groups.map((g) => (
-            <option key={g} value={g}>
-              {g}
-            </option>
-          ))}
-        </select>
-        <select
+          options={[
+            { value: "", label: "Semua Grup" },
+            ...groups.map((g) => ({ value: g, label: g })),
+          ]}
+          placeholder="Semua Grup"
+          className="w-44"
+        />
+        <SearchableSelect
           value={typeFilter}
-          onChange={(e) => {
-            setTypeFilter(e.target.value);
+          onChange={(v) => {
+            setTypeFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Tipe</option>
-          {TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-        <select
+          options={[
+            { value: "", label: "Semua Tipe" },
+            ...TYPES.map((t) => ({ value: t, label: t })),
+          ]}
+          placeholder="Semua Tipe"
+          className="w-40"
+        />
+        <SearchableSelect
           value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
+          onChange={(v) => {
+            setStatusFilter(v);
             setPage(1);
           }}
-          className="h-10 rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-        >
-          <option value="">Semua Status</option>
-          <option value="active">Aktif</option>
-          <option value="inactive">Nonaktif</option>
-        </select>
+          options={[
+            { value: "", label: "Semua Status" },
+            { value: "active", label: "Aktif" },
+            { value: "inactive", label: "Nonaktif" },
+          ]}
+          placeholder="Semua Status"
+          className="w-40"
+        />
       </div>
 
       <section className="overflow-hidden rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)]">
