@@ -1,0 +1,507 @@
+# ERD — Jejak Cahaya (Sistem Pemetaan Spasial Nasional / SPSN)
+Skema Database PostgreSQL (Neon Serverless, PG 18) | Dioptimasi untuk ratusan ribu hingga jutaan baris
+Versi 1.1 (production baseline) — revisi dari ERD prototype: 6 tipe lokasi, autentikasi OTP + sesi, rate limit login, storage R2.
+
+> **Catatan implementasi:** file ini adalah spesifikasi skema. Sumber migrasi di repo adalah `db/schema.ts` (Drizzle) yang di-`generate` menjadi SQL di `db/migrations/`. Drizzle **tidak** dipakai untuk query runtime — semua query aplikasi ditulis raw di `db/queries/*.ts`.
+
+---
+
+## Diagram Relasi Entitas
+
+```
+regions (self-ref)
+    │
+    ├──< locations (6 tipe: mosque/school/pesantren/university/business/ngo)
+    │         │
+    │         ├──< location_affiliations
+    │         ├──< location_photos        (file di Cloudflare R2)
+    │         ├──< location_attributes    (EAV metadata per tipe)
+    │         └──< verification_logs
+    │
+    └──< users
+              │
+              ├──< locations (created_by, verified_by)
+              ├──< verification_logs (actor_id)
+              ├──< sessions
+              ├──< otp_codes
+              ├──< notifications
+              ├──< ai_bi_sessions
+              └──< activity_logs
+
+login_rate_limits (berdiri sendiri, key: identifier)
+mv_stats_kecamatan (materialized view)
+```
+
+---
+
+## 1. Tabel `regions` — Hierarki Wilayah Indonesia (38 Provinsi)
+
+Satu tabel untuk semua tingkat: Provinsi (level 1), Kabupaten/Kota (2), Kecamatan (3), Desa/Kelurahan (4). Kode mengikuti Kemendagri (`11`, `32`, `32.73`, `32.73.01`, `32.73.01.1001`) sehingga hierarki dapat ditelusuri lewat prefix kode.
+
+```sql
+CREATE TABLE regions (
+    id           BIGSERIAL PRIMARY KEY,
+    code         VARCHAR(20)  NOT NULL UNIQUE,   -- kode Kemendagri
+    parent_code  VARCHAR(20)  REFERENCES regions(code) ON DELETE RESTRICT,
+    name         VARCHAR(150) NOT NULL,
+    level        SMALLINT     NOT NULL CHECK (level BETWEEN 1 AND 4),
+    -- 1=Provinsi, 2=Kabupaten/Kota, 3=Kecamatan, 4=Desa/Kelurahan
+    type         VARCHAR(30)  NOT NULL
+        CHECK (type IN ('provinsi','kabupaten','kota','kecamatan','desa','kelurahan')),
+    lat          NUMERIC(10,7),   -- centroid wilayah (opsional)
+    lng          NUMERIC(10,7),
+    population   INTEGER,         -- sumber BPS, bisa null
+    is_active    BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_regions_parent_code ON regions(parent_code);
+CREATE INDEX idx_regions_level       ON regions(level);
+CREATE INDEX idx_regions_code_level  ON regions(code, level);
+-- Mendukung filter scope RBAC: WHERE region_code LIKE '34.04.%'
+CREATE INDEX idx_regions_code_prefix ON regions(code varchar_pattern_ops);
+CREATE INDEX idx_regions_name_fts    ON regions USING gin(to_tsvector('indonesian', name));
+```
+
+**Seed:** `db/seed/regions.ts` — idempotent `INSERT ... ON CONFLICT (code) DO UPDATE SET name, parent_code, ...`, batch `UNNEST` 5.000 baris. Sumber: `cahyadsn/wilayah` (38 provinsi, ±514 kab/kota, ±7.277 kecamatan, ±83.762 desa/kelurahan).
+
+Contoh kode (format):
+```sql
+INSERT INTO regions (code, parent_code, name, level, type, lat, lng) VALUES
+('11', NULL, 'Aceh', 1, 'provinsi', 4.6951, 96.7494),
+('32', NULL, 'Jawa Barat', 1, 'provinsi', -7.0907, 107.6685),
+('34', NULL, 'Daerah Istimewa Yogyakarta', 1, 'provinsi', -7.7956, 110.3695),
+('34.04', '34', 'Kabupaten Sleman', 2, 'kabupaten', -7.7160, 110.3556),
+('34.04.15', '34.04', 'Depok', 3, 'kecamatan', NULL, NULL),
+('34.04.15.2001', '34.04.15', 'Caturtunggal', 4, 'desa', NULL, NULL);
+```
+
+---
+
+## 2. Tabel `users` — Pengguna Sistem
+
+Tidak ada password — login hanya OTP email. Pengguna dibuat oleh admin (invite-only).
+
+```sql
+CREATE TABLE users (
+    id              BIGSERIAL PRIMARY KEY,
+    email           VARCHAR(255) NOT NULL UNIQUE,     -- disimpan lowercase
+    name            VARCHAR(150) NOT NULL,
+    role            VARCHAR(30)  NOT NULL DEFAULT 'kontributor'
+        CHECK (role IN ('superadmin','admin_nasional','admin_provinsi','admin_kabkota','kontributor','viewer')),
+    region_code     VARCHAR(20)  REFERENCES regions(code) ON DELETE SET NULL,
+    -- NULL = akses nasional; diisi = dibatasi ke wilayah ini dan bawahannya
+    phone           VARCHAR(20),
+    is_active       BOOLEAN      NOT NULL DEFAULT TRUE,
+    last_login_at   TIMESTAMPTZ,
+    invited_by      BIGINT       REFERENCES users(id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_users_role         ON users(role);
+CREATE INDEX idx_users_region_code  ON users(region_code);
+CREATE INDEX idx_users_is_active    ON users(is_active);
+CREATE UNIQUE INDEX idx_users_email_lower ON users (lower(email));
+```
+
+---
+
+## 3. Tabel Autentikasi (OTP via Resend + Sesi Opaque)
+
+### 3.1 `otp_codes`
+
+```sql
+CREATE TABLE otp_codes (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email           VARCHAR(255) NOT NULL,              -- snapshot email tujuan (lowercase)
+    code_hash       VARCHAR(128) NOT NULL,              -- HMAC-SHA256(kode + id, OTP_SECRET)
+    expires_at      TIMESTAMPTZ  NOT NULL,              -- created_at + 10 menit
+    attempts        SMALLINT     NOT NULL DEFAULT 0,    -- maks 5 percobaan verifikasi
+    consumed_at     TIMESTAMPTZ,                        -- terisi saat berhasil dipakai
+    invalidated_at  TIMESTAMPTZ,                        -- terisi saat kode baru diterbitkan
+    request_ip      INET,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_otp_user_created ON otp_codes(user_id, created_at DESC);
+CREATE INDEX idx_otp_active       ON otp_codes(user_id) WHERE consumed_at IS NULL AND invalidated_at IS NULL;
+```
+
+Aturan: hanya satu kode aktif per user (kode lama di-`invalidated_at` saat kode baru terbit); verifikasi sukses di-set `consumed_at`; kedaluwarsa 10 menit; `attempts` maks 5.
+
+### 3.2 `sessions`
+
+```sql
+CREATE TABLE sessions (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash      CHAR(64)     NOT NULL UNIQUE,       -- SHA-256 dari token acak 256-bit (cookie)
+    expires_at      TIMESTAMPTZ  NOT NULL,              -- created_at + 8 jam
+    revoked_at      TIMESTAMPTZ,
+    ip_address      INET,
+    user_agent      TEXT,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    last_seen_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_sessions_user_id    ON sessions(user_id);
+CREATE INDEX idx_sessions_expires_at ON sessions(expires_at);
+```
+
+Token mentah hanya ada di cookie `__Host-jc_session` (HttpOnly, Secure, SameSite=Lax, Path=/). Lookup sesi: `WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()`.
+
+### 3.3 `login_rate_limits`
+
+Penghitung jendela waktu sederhana di Postgres (tanpa Redis) untuk proteksi endpoint OTP.
+
+```sql
+CREATE TABLE login_rate_limits (
+    identifier   VARCHAR(255) NOT NULL,   -- 'otp_req:email:user@x', 'otp_req:ip:1.2.3.4', 'otp_verify:ip:...'
+    window_start TIMESTAMPTZ  NOT NULL,
+    counter      INTEGER      NOT NULL DEFAULT 0,
+    PRIMARY KEY (identifier, window_start)
+);
+
+CREATE INDEX idx_login_rate_window ON login_rate_limits(window_start);
+```
+
+Contoh batas: `otp_req` per email maks 5/jam & jeda 60 detik antar kirim; per IP maks 20/jam; `otp_verify` per IP maks 30/15 menit. Baris lama dibersihkan berkala.
+
+---
+
+## 4. Tabel `locations` — Inti Data (6 Tipe)
+
+```sql
+CREATE TABLE locations (
+    id              BIGSERIAL PRIMARY KEY,
+    region_code     VARCHAR(20)  NOT NULL REFERENCES regions(code) ON DELETE RESTRICT,
+    -- kode desa/kelurahan (level 4)
+    type            VARCHAR(20)  NOT NULL
+        CHECK (type IN ('mosque','school','pesantren','university','business','ngo')),
+    name            VARCHAR(255) NOT NULL,
+    address         TEXT,
+    lat             NUMERIC(10,7) NOT NULL,
+    lng             NUMERIC(10,7) NOT NULL,
+    status          VARCHAR(20)  NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','verified','rejected','needs_revision')),
+    source          VARCHAR(30)  NOT NULL DEFAULT 'contributor'
+        CHECK (source IN ('osm_import','kemenag_import','kemendikbud_import','contributor')),
+    osm_id          BIGINT       UNIQUE,        -- ID OSM jika dari import, NULL jika manual
+    external_ref    VARCHAR(100),               -- NPSN, NSM, kode PT, dll
+    phone           VARCHAR(30),
+    email           VARCHAR(255),
+    website         VARCHAR(255),
+    capacity        INTEGER,                    -- kapasitas jemaah / siswa / santri
+    year_established SMALLINT,
+    description     TEXT,                       -- boleh HTML TipTap yang sudah disanitasi
+    has_photo       BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_by      BIGINT       NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    verified_by     BIGINT       REFERENCES users(id) ON DELETE SET NULL,
+    verified_at     TIMESTAMPTZ,
+    rejection_note  TEXT,                       -- alasan ditolak / perlu revisi
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+-- 1. Bounding box query (paling sering)
+CREATE INDEX idx_locations_lat_lng           ON locations(lat, lng);
+-- 2. Composite filter peta: tipe + status + koordinat
+CREATE INDEX idx_locations_type_status_geo   ON locations(type, status, lat, lng);
+-- 3. Filter per wilayah (deep-dive, RBAC scope, export)
+CREATE INDEX idx_locations_region_code       ON locations(region_code);
+-- 4. Filter tipe saja (direktori)
+CREATE INDEX idx_locations_type              ON locations(type);
+-- 5. Antrian verifikasi
+CREATE INDEX idx_locations_status            ON locations(status);
+-- 6. Lookup creator & verifikator
+CREATE INDEX idx_locations_created_by        ON locations(created_by);
+CREATE INDEX idx_locations_verified_by       ON locations(verified_by);
+-- 7. Partial index data terverifikasi (peta publik)
+CREATE INDEX idx_locations_verified          ON locations(lat, lng, type) WHERE status = 'verified';
+-- 8. Full-text search nama lokasi
+CREATE INDEX idx_locations_name_fts          ON locations USING gin(to_tsvector('indonesian', name));
+-- 9. Pencarian prefix nama (direktori)
+CREATE INDEX idx_locations_name_prefix       ON locations(name varchar_pattern_ops);
+```
+
+**Metadata khusus per tipe** (jenjang, akreditasi, sektor, skala usaha, omzet, kategori NGO, legalitas, dll) disimpan di `location_attributes` — lihat §6 — agar tabel `locations` tidak melebar.
+
+---
+
+## 5. Tabel `location_affiliations` — Afiliasi Ormas / Jaringan
+
+```sql
+CREATE TABLE location_affiliations (
+    id              BIGSERIAL PRIMARY KEY,
+    location_id     BIGINT       NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    ormas           VARCHAR(50)  NOT NULL,
+    -- 'NU' | 'Muhammadiyah' | 'Salafi' | 'Persis' | 'Hidayatullah' | 'Tarbiyah' | 'LDII' | 'Lainnya'
+    sub_ormas       VARCHAR(100),       -- 'LP Maarif' | 'Aisyiyah' | 'Lazismu' | dll
+    network_tag     VARCHAR(100),       -- 'JSIT' | 'IT Indikasi' | 'AMM' | 'GPAI' | dll
+    confidence      VARCHAR(20)  NOT NULL DEFAULT 'confirmed'
+        CHECK (confidence IN ('confirmed','indicative','unverified')),
+    source_note     TEXT,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_loc_aff_location_id ON location_affiliations(location_id);
+CREATE INDEX idx_loc_aff_ormas       ON location_affiliations(ormas);
+CREATE INDEX idx_loc_aff_network_tag ON location_affiliations(network_tag);
+```
+
+---
+
+## 6. Tabel `location_attributes` — Metadata Fleksibel per Tipe (EAV)
+
+```sql
+CREATE TABLE location_attributes (
+    id              BIGSERIAL PRIMARY KEY,
+    location_id     BIGINT       NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    key             VARCHAR(80)  NOT NULL,
+    value           TEXT         NOT NULL,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_loc_attr_location_id ON location_attributes(location_id);
+CREATE INDEX idx_loc_attr_key         ON location_attributes(key);
+CREATE UNIQUE INDEX idx_loc_attr_unique ON location_attributes(location_id, key);
+```
+
+Contoh key per tipe:
+
+| Tipe | Key contoh |
+|------|-----------|
+| `mosque` | `nama_dkm`, `jadwal_jumatan`, `tahun_berdiri`, `status_tanah` |
+| `school` | `jenjang` (sd/smp/sma/smk/mi/mts/ma), `sektor` (negeri/swasta), `akreditasi`, `npsn`, `jumlah_siswa`, `jumlah_guru` |
+| `pesantren` | `jumlah_santri_mukim`, `jumlah_santri_kalong`, `nama_pengasuh`, `kitab_unggulan`, `program_unggulan` |
+| `university` | `jenjang` (kampus), `sektor`, `akreditasi` (A/B/C/Unggul/Baik Sekali), `kode_pt`, `jumlah_mahasiswa` |
+| `business` | `skala_usaha` (mikro/kecil/menengah/besar), `omzet_range` (lt_300m/300m_2_5b/2_5b_50b/gt_50b), `omzet_text`, `sektor_usaha` (kuliner/retail/pertanian/jasa/koperasi/manufaktur/digital) |
+| `ngo` | `kategori` (laz/bmt/kemanusiaan/tanggap_bencana/advokasi/pendidikan), `legal_status` (SK), `jangkauan` (nasional/provinsi/kabupaten/internasional) |
+
+---
+
+## 7. Tabel `location_photos` — Dokumentasi Foto (Cloudflare R2)
+
+```sql
+CREATE TABLE location_photos (
+    id              BIGSERIAL PRIMARY KEY,
+    location_id     BIGINT       NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    storage_key     VARCHAR(500) NOT NULL,        -- object key di bucket R2, mis. locations/123/abc.jpg
+    url             VARCHAR(500) NOT NULL,        -- URL publik/CDN atau endpoint signed
+    thumbnail_key   VARCHAR(500),                 -- object key versi kecil 300x200
+    thumbnail_url   VARCHAR(500),
+    caption         VARCHAR(255),
+    mime_type       VARCHAR(50)  NOT NULL,        -- image/jpeg | image/png | image/webp
+    is_primary      BOOLEAN      NOT NULL DEFAULT FALSE,
+    uploaded_by     BIGINT       NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    file_size_kb    INTEGER,
+    width_px        SMALLINT,
+    height_px       SMALLINT,
+    sort_order      SMALLINT     NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_photos_location_id ON location_photos(location_id);
+CREATE INDEX idx_photos_is_primary  ON location_photos(location_id, is_primary);
+-- hanya boleh satu foto utama per lokasi
+CREATE UNIQUE INDEX idx_photos_one_primary ON location_photos(location_id) WHERE is_primary;
+```
+
+File fisik tidak disimpan di Postgres. Upload memakai presigned URL ke Cloudflare R2 (lihat `docs/trd.md` §9).
+
+---
+
+## 8. Tabel `verification_logs` — Log Verifikasi & Riwayat Status
+
+```sql
+CREATE TABLE verification_logs (
+    id              BIGSERIAL PRIMARY KEY,
+    location_id     BIGINT       NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    actor_id        BIGINT       NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    action          VARCHAR(30)  NOT NULL
+        CHECK (action IN ('submitted','approved','rejected','needs_revision','revised','edited')),
+    old_status      VARCHAR(20),
+    new_status      VARCHAR(20)  NOT NULL,
+    note            TEXT,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_veriflog_location_id ON verification_logs(location_id);
+CREATE INDEX idx_veriflog_actor_id    ON verification_logs(actor_id);
+CREATE INDEX idx_veriflog_created_at  ON verification_logs(created_at DESC);
+```
+
+---
+
+## 9. Tabel `activity_logs` — Audit Trail Seluruh Sistem
+
+```sql
+CREATE TABLE activity_logs (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         BIGINT       REFERENCES users(id) ON DELETE SET NULL,
+    action          VARCHAR(80)  NOT NULL,
+    -- 'location.create' | 'location.edit' | 'location.delete' | 'location.verify'
+    -- 'user.invite' | 'user.login' | 'user.logout' | 'photo.upload' | 'ai_bi.query' | dll
+    entity_type     VARCHAR(30),  -- 'location' | 'user' | 'region' | 'photo' | 'session'
+    entity_id       BIGINT,
+    ip_address      INET,
+    user_agent      TEXT,
+    payload         JSONB,        -- data sebelum/sesudah perubahan (diff)
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_actlog_user_id    ON activity_logs(user_id);
+CREATE INDEX idx_actlog_action     ON activity_logs(action);
+CREATE INDEX idx_actlog_entity     ON activity_logs(entity_type, entity_id);
+CREATE INDEX idx_actlog_created_at ON activity_logs(created_at DESC);
+```
+
+---
+
+## 10. Tabel `ai_bi_sessions` — Riwayat Percakapan AI BI
+
+```sql
+CREATE TABLE ai_bi_sessions (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    question        TEXT         NOT NULL,
+    generated_sql   TEXT,                        -- query hasil AI (audit)
+    answer_text     TEXT,
+    answer_chart    JSONB,                       -- config chart recharts jika ada
+    execution_ms    INTEGER,
+    is_cached       BOOLEAN      NOT NULL DEFAULT FALSE,
+    error_message   TEXT,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_aibi_user_id    ON ai_bi_sessions(user_id);
+CREATE INDEX idx_aibi_created_at ON ai_bi_sessions(created_at DESC);
+```
+
+---
+
+## 11. Tabel `notifications` — Notifikasi In-App
+
+```sql
+CREATE TABLE notifications (
+    id                  BIGSERIAL PRIMARY KEY,
+    user_id             BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type                VARCHAR(40)  NOT NULL,
+    -- 'location_verified' | 'location_rejected' | 'location_submitted'
+    -- 'user_invited' | 'needs_revision'
+    title               VARCHAR(255) NOT NULL,
+    body                TEXT,
+    link                VARCHAR(500),
+    is_read             BOOLEAN      NOT NULL DEFAULT FALSE,
+    related_entity_type VARCHAR(30),
+    related_entity_id   BIGINT,
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_notif_user_id    ON notifications(user_id, is_read);
+CREATE INDEX idx_notif_created_at ON notifications(created_at DESC);
+```
+
+---
+
+## 12. Materialized View `mv_stats_kecamatan`
+
+Agregat per kecamatan (level 3) untuk dashboard, deep-dive, dan AI BI. Refresh berkala (pg_cron atau Vercel Cron, tiap 15 menit) dengan `REFRESH MATERIALIZED VIEW CONCURRENTLY`.
+
+```sql
+CREATE MATERIALIZED VIEW mv_stats_kecamatan AS
+SELECT
+    r3.code AS kecamatan_code,
+    r3.name AS kecamatan_name,
+    r2.code AS kabkota_code,
+    r2.name AS kabkota_name,
+    r1.code AS provinsi_code,
+    r1.name AS provinsi_name,
+    COUNT(*) FILTER (WHERE l.type = 'mosque'     AND l.status = 'verified') AS masjid_verified,
+    COUNT(*) FILTER (WHERE l.type = 'mosque'     AND l.status = 'pending')  AS masjid_pending,
+    COUNT(*) FILTER (WHERE l.type = 'school'     AND l.status = 'verified') AS sekolah_verified,
+    COUNT(*) FILTER (WHERE l.type = 'school'     AND l.status = 'pending')  AS sekolah_pending,
+    COUNT(*) FILTER (WHERE l.type = 'pesantren'  AND l.status = 'verified') AS pesantren_verified,
+    COUNT(*) FILTER (WHERE l.type = 'pesantren'  AND l.status = 'pending')  AS pesantren_pending,
+    COUNT(*) FILTER (WHERE l.type = 'university' AND l.status = 'verified') AS kampus_verified,
+    COUNT(*) FILTER (WHERE l.type = 'university' AND l.status = 'pending')  AS kampus_pending,
+    COUNT(*) FILTER (WHERE l.type = 'business'   AND l.status = 'verified') AS bisnis_verified,
+    COUNT(*) FILTER (WHERE l.type = 'business'   AND l.status = 'pending')  AS bisnis_pending,
+    COUNT(*) FILTER (WHERE l.type = 'ngo'        AND l.status = 'verified') AS ngo_verified,
+    COUNT(*) FILTER (WHERE l.type = 'ngo'        AND l.status = 'pending')  AS ngo_pending,
+    COUNT(*)                                                                AS total_all,
+    MAX(l.updated_at)                                                       AS last_updated
+FROM regions r4
+JOIN regions r3 ON r3.code = r4.parent_code
+JOIN regions r2 ON r2.code = r3.parent_code
+JOIN regions r1 ON r2.code = r2.parent_code
+LEFT JOIN locations l ON l.region_code = r4.code
+WHERE r4.level = 4
+GROUP BY r3.code, r3.name, r2.code, r2.name, r1.code, r1.name
+WITH DATA;
+
+CREATE UNIQUE INDEX idx_mv_stats_kec ON mv_stats_kecamatan(kecamatan_code);
+CREATE INDEX idx_mv_stats_prov       ON mv_stats_kecamatan(provinsi_code);
+CREATE INDEX idx_mv_stats_kab        ON mv_stats_kecamatan(kabkota_code);
+```
+
+Agregat level provinsi/kabupaten dihitung dengan `GROUP BY provinsi_code` / `kabkota_code` di atas MV.
+
+---
+
+## 13. Role Database & Isolasi AI BI
+
+```sql
+-- Role read-only untuk AI BI (dibuat via migrasi, password diatur di luar repo)
+CREATE ROLE ai_readonly LOGIN PASSWORD '<dari-secret-manager>';
+GRANT USAGE ON SCHEMA public TO ai_readonly;
+GRANT SELECT ON locations, regions, location_affiliations, location_photos,
+                location_attributes, verification_logs, mv_stats_kecamatan TO ai_readonly;
+-- tidak ada akses ke users, sessions, otp_codes, login_rate_limits, activity_logs, ai_bi_sessions, notifications
+-- statement timeout khusus role
+ALTER ROLE ai_readonly SET statement_timeout = '10s';
+```
+
+---
+
+## 14. Ringkasan Semua Tabel & FK
+
+```
+┌──────────────────────┬──────────────┬─────────────────────────────────────────┐
+│ TABEL                │ PK           │ FK UTAMA                                │
+├──────────────────────┼──────────────┼─────────────────────────────────────────┤
+│ regions              │ id BIGSERIAL │ parent_code → regions(code)             │
+│ users                │ id BIGSERIAL │ region_code → regions(code)             │
+│                      │              │ invited_by  → users(id)                 │
+│ otp_codes            │ id BIGSERIAL │ user_id → users(id)                     │
+│ sessions             │ id BIGSERIAL │ user_id → users(id)                     │
+│ login_rate_limits    │ (identifier, │ —                                       │
+│                      │ window_start)│                                         │
+│ locations            │ id BIGSERIAL │ region_code → regions(code)             │
+│                      │              │ created_by / verified_by → users(id)    │
+│ location_affiliations│ id BIGSERIAL │ location_id → locations(id)             │
+│ location_photos      │ id BIGSERIAL │ location_id → locations(id)             │
+│                      │              │ uploaded_by → users(id)                 │
+│ location_attributes  │ id BIGSERIAL │ location_id → locations(id)             │
+│ verification_logs    │ id BIGSERIAL │ location_id → locations(id)             │
+│                      │              │ actor_id → users(id)                    │
+│ activity_logs        │ id BIGSERIAL │ user_id → users(id)                     │
+│ ai_bi_sessions       │ id BIGSERIAL │ user_id → users(id)                     │
+│ notifications        │ id BIGSERIAL │ user_id → users(id)                     │
+│ mv_stats_kecamatan   │ (view)       │ —                                       │
+└──────────────────────┴──────────────┴─────────────────────────────────────────┘
+```
+
+---
+
+## 15. Catatan Optimasi
+
+- **Bounding box**: `WHERE lat BETWEEN $1 AND $2 AND lng BETWEEN $3 AND $4 AND status = 'verified' AND type = $5` harus memakai `idx_locations_type_status_geo` atau `idx_locations_verified` (verifikasi dengan `EXPLAIN`).
+- **Scope wilayah**: `region_code LIKE $scope || '.%'` atau `region_code = $scope` untuk desa; index `varchar_pattern_ops` pada `locations.region_code` bila query wilayah sering.
+- **Partisi** (> 5 juta baris): partisi `locations` per provinsi dapat dipertimbangkan kemudian; jangan dilakukan prematur.
+- **Koneksi**: runtime memakai driver HTTP `@neondatabase/serverless`; migrasi memakai `DATABASE_URL_UNPOOLED`.
+- **Trigger**: `updated_at` diperbarui di query `UPDATE` (mis. `updated_at = NOW()`) atau trigger `set_updated_at()`; pilih salah satu dan konsisten.
