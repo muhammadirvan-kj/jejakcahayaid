@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Building2,
@@ -30,6 +30,7 @@ import {
   PanelLeftOpen,
   UsersRound,
   Briefcase,
+  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -202,9 +203,36 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">("light");
+  const [authUser, setAuthUser] = useState<{
+    name: string;
+    email: string;
+    role: string;
+    region_code: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (pathname === "/login") return;
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.user) setAuthUser(j.user);
+      })
+      .catch(() => {});
+  }, [pathname]);
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    router.replace("/login");
+    router.refresh();
+  };
+
+  if (pathname === "/login") {
+    return <>{children}</>;
+  }
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -291,18 +319,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
 
-        <div className="shrink-0 border-t border-slate-800/80 p-3">
+        <div className="shrink-0 border-t border-slate-800/80 p-3 space-y-2">
           <div className="flex items-center gap-2.5 rounded-xl bg-slate-800/50 px-3 py-2 text-xs text-slate-300">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="truncate font-semibold text-white">
-                Mode Superadmin
+                {authUser?.name || "Pengguna"}
               </div>
               <div className="truncate text-[10px] text-slate-400">
-                Auth OTP aktif di Fase 4
+                {authUser?.email || "Sesi Aktif"}
               </div>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-800/40 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-red-500/20 hover:text-red-300"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Keluar
+          </button>
         </div>
       </aside>
 
