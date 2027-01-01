@@ -156,9 +156,13 @@ export function InlineMarkingEditor({
       });
       const json = await res.json();
       if (!res.ok) {
+        const errMsg =
+          typeof json.error === "string"
+            ? json.error
+            : json.error?.message || "Gagal menyimpan perubahan atribut.";
         setNotice({
           type: "error",
-          text: json.error || "Gagal menyimpan perubahan atribut.",
+          text: errMsg,
         });
         return;
       }

@@ -156,7 +156,7 @@ export async function saveMarkingValues(
   if (keys.includes("ipmi_checklist")) {
     await query(
       `INSERT INTO field_definitions (key, label, field_type, applies_to, is_active, group_label)
-       VALUES ('ipmi_checklist', 'Audit Checklist Indikator IPMI', 'json', ARRAY['mosque'], false, 'IPMI')
+       VALUES ('ipmi_checklist', 'Audit Checklist Indikator IPMI', 'multiselect', ARRAY['mosque'], false, 'IPMI')
        ON CONFLICT (key) DO NOTHING`
     );
   }
@@ -172,7 +172,7 @@ export async function saveMarkingValues(
     if (!fd) continue;
     const val = values[key];
 
-    if (fd.field_type === "json" || fd.field_type === "multiselect") {
+    if (key === "ipmi_checklist" || fd.field_type === "multiselect") {
       await query(
         `INSERT INTO location_field_values (location_id, field_id, value_json)
          VALUES ($1, $2, $3::jsonb)
