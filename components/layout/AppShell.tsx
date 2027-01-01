@@ -32,6 +32,7 @@ import {
   UsersRound,
   Briefcase,
   Handshake,
+  KeyRound,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,7 @@ const SUPERADMIN_ONLY_PATHS = [
   "/pengaturan/jabatan-sdm",
   "/pengaturan/wilayah",
   "/pengaturan/sistem",
+  "/pengaturan/mcp",
 ];
 
 function isNationalAdminRole(role?: string | null): boolean {
@@ -129,6 +131,7 @@ const NAV_GROUPS: Array<{
       { href: "/pengaturan/jabatan-sdm", label: "Master Jabatan SDM", icon: Briefcase, superAdminOnly: true },
       { href: "/pengaturan/wilayah", label: "Master Wilayah", icon: Map, superAdminOnly: true },
       { href: "/pengaturan/sistem", label: "Konfigurasi Sistem", icon: Settings, superAdminOnly: true },
+      { href: "/pengaturan/mcp", label: "Akses MCP Partner", icon: KeyRound, superAdminOnly: true },
       { href: "/pengguna", label: "Akun Workspace", icon: Users, superAdminOnly: true },
       { href: "/profil", label: "Profil Saya", icon: UserCircle },
     ],
@@ -206,6 +209,12 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
     return {
       title: "Konfigurasi Sistem",
       subtitle: "Status database, proteksi internal noindex, dan pengaturan platform",
+    };
+  }
+  if (pathname === "/pengaturan/mcp") {
+    return {
+      title: "Akses MCP Partner",
+      subtitle: "Kelola API key Remote MCP Server (read-only) dan audit log integrasi pihak luar",
     };
   }
   if (pathname === "/profil") {
