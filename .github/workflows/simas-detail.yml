@@ -8,27 +8,27 @@ on:
         required: false
         type: string
       batch_size:
-        description: "Maksimal kartu per batch"
+        description: "Maksimal kartu per worker"
         required: false
-        default: "60000"
+        default: "40000"
         type: string
       concurrency:
-        description: "Jumlah worker paralel"
+        description: "Jumlah worker paralel per runner"
         required: false
-        default: "6"
+        default: "8"
         type: string
       rate_per_sec:
-        description: "Batas request global per detik"
+        description: "Batas request per detik per runner"
         required: false
-        default: "3.5"
+        default: "4.5"
         type: string
       max_minutes:
         description: "Durasi maksimal per run (menit)"
         required: false
-        default: "280"
+        default: "220"
         type: string
   schedule:
-    - cron: "0 */5 * * *"
+    - cron: "0 */4 * * *"
 
 concurrency:
   group: simas-detail
@@ -37,7 +37,11 @@ concurrency:
 jobs:
   enrich:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 250
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -50,18 +54,38 @@ jobs:
       - name: Install pg driver
         run: npm install --no-save pg
 
-      - name: Run SIMAS detail enrichment batch
+      - name: Run SIMAS detail enrichment shard ${{ matrix.shard }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           PROV_CODE: ${{ inputs.prov_code || '' }}
-          BATCH_SIZE: ${{ inputs.batch_size || '60000' }}
-          CONCURRENCY: ${{ inputs.concurrency || '6' }}
-          RATE_PER_SEC: ${{ inputs.rate_per_sec || '3.5' }}
-          MAX_MINUTES: ${{ inputs.max_minutes || '280' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '40000' }}
+          CONCURRENCY: ${{ inputs.concurrency || '8' }}
+          RATE_PER_SEC: ${{ inputs.rate_per_sec || '4.5' }}
+          MAX_MINUTES: ${{ inputs.max_minutes || '220' }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "10"
         run: node scripts/import/simas-detail.mjs
 
-      - name: Promote enriched batch to locations
+  promote:
+    needs: enrich
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pg driver
+        run: npm install --no-save pg
+
+      - name: Promote enriched batch to locations (bulk)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          PROMOTE_LIMIT: "65000"
+          PROMOTE_LIMIT: "400000"
+          CHUNK_SIZE: "250"
         run: node scripts/import/simas-promote.mjs

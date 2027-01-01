@@ -29,6 +29,8 @@ const CONCURRENCY = Math.max(1, Number(process.env.CONCURRENCY || 4));
 const RATE_PER_SEC = Math.max(0.5, Number(process.env.RATE_PER_SEC || 2.5));
 const MAX_MINUTES = Math.max(1, Number(process.env.MAX_MINUTES || 270));
 const FETCH_TIMEOUT = Math.max(3000, Number(process.env.FETCH_TIMEOUT || 15000));
+const SHARD_TOTAL = Math.max(1, Number(process.env.SHARD_TOTAL || 1));
+const SHARD_INDEX = Math.max(0, Math.min(SHARD_TOTAL - 1, Number(process.env.SHARD_INDEX || 0)));
 
 const API_BASE = "https://simas.kemenag.go.id/api/simas/wilayah/profil/masjid";
 const MIN_INTERVAL_MS = Math.ceil(1000 / RATE_PER_SEC);
@@ -122,7 +124,7 @@ async function fetchDetail(card) {
 }
 
 async function main() {
-  const pool = new Pool({ connectionString: DATABASE_URL, max: Math.max(4, CONCURRENCY + 1) });
+  const pool = new Pool({ connectionString: DATABASE_URL, max: Math.min(6, Math.max(3, CONCURRENCY)) });
 
   try {
     const queryParams = [];
@@ -130,6 +132,10 @@ async function main() {
     if (PROV_CODE) {
       queryParams.push(PROV_CODE);
       where += ` AND prov_code = $${queryParams.length}`;
+    }
+    if (SHARD_TOTAL > 1) {
+      queryParams.push(SHARD_TOTAL, SHARD_INDEX);
+      where += ` AND mod(abs(hashtext(card)), $${queryParams.length - 1}) = $${queryParams.length}`;
     }
     queryParams.push(BATCH_SIZE);
 
@@ -139,12 +145,12 @@ async function main() {
     );
 
     if (todo.length === 0) {
-      console.log("Tidak ada kartu tersisa untuk diproses. Selesai.");
+      console.log(`Shard ${SHARD_INDEX + 1}/${SHARD_TOTAL}: Tidak ada kartu tersisa untuk diproses. Selesai.`);
       return;
     }
 
     console.log(
-      `Mulai batch: ${todo.length} kartu | prov=${PROV_CODE ?? "ALL"} | concurrency=${CONCURRENCY} | rate=${RATE_PER_SEC}/s | max=${MAX_MINUTES}m`
+      `Mulai batch shard ${SHARD_INDEX + 1}/${SHARD_TOTAL}: ${todo.length} kartu | prov=${PROV_CODE ?? "ALL"} | concurrency=${CONCURRENCY} | rate=${RATE_PER_SEC}/s | max=${MAX_MINUTES}m`
     );
 
     let idx = 0;
