@@ -156,7 +156,7 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<"dark" | "light">("light");
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";

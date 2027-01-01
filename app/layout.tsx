@@ -29,7 +29,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      data-theme="dark"
+      data-theme="light"
       className={`${cabin.variable} ${albertSans.variable} h-full antialiased`}
       suppressHydrationWarning
     >

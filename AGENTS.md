@@ -61,3 +61,4 @@ Baca `docs/prd.md`, `docs/erd.md`, dan `docs/trd.md` sebelum mengubah kode. Ring
 - Setiap tabel data wajib memiliki kolom **nomor urut (row number)** yang konsisten mengikuti halaman.
 - Pagination default **10 baris per halaman** dengan **dropdown pilihan jumlah per halaman** (10 / 25 / 50 / 100).
 - Wajib mendukung **search by terms** dan **multi-filter search**.
+- Tema default aplikasi adalah **light mode** (sidebar tetap gelap sesuai prototype, toggle ke dark mode tetap tersedia).
