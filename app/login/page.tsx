@@ -78,6 +78,42 @@ function useTypewriter(phrases: string[]) {
   return displayed;
 }
 
+/**
+ * Ekstrak code & message secara aman dari response error API
+ * (mendukung bentuk { error: { code, message } } maupun { error: string }).
+ */
+function parseApiError(
+  json: unknown,
+  fallback: string
+): { code?: string; message: string } {
+  if (json && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    if (obj.error && typeof obj.error === "object") {
+      const errObj = obj.error as Record<string, unknown>;
+      return {
+        code: typeof errObj.code === "string" ? errObj.code : undefined,
+        message:
+          typeof errObj.message === "string" && errObj.message.trim()
+            ? errObj.message
+            : fallback,
+      };
+    }
+    if (typeof obj.error === "string" && obj.error.trim()) {
+      return {
+        code: typeof obj.code === "string" ? obj.code : undefined,
+        message: obj.error,
+      };
+    }
+    if (typeof obj.message === "string" && obj.message.trim()) {
+      return {
+        code: typeof obj.code === "string" ? obj.code : undefined,
+        message: obj.message,
+      };
+    }
+  }
+  return { message: fallback };
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -113,12 +149,9 @@ function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanedEmail }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError({
-          code: json.code,
-          message: json.error || "Gagal mengirim kode OTP.",
-        });
+        setError(parseApiError(json, "Gagal mengirim kode OTP."));
         return;
       }
       setStep("otp");
@@ -156,12 +189,9 @@ function LoginForm() {
           code: cleanedCode,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError({
-          code: json.code,
-          message: json.error || "Kode OTP tidak valid.",
-        });
+        setError(parseApiError(json, "Kode OTP tidak valid."));
         return;
       }
       router.replace(safeNextPath);

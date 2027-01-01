@@ -102,8 +102,9 @@ export async function POST(req: NextRequest) {
       ]),
     ]);
 
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+    const rawIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "";
+    const ip = /^[0-9a-fA-F:.]{3,45}$/.test(rawIp) ? rawIp : null;
     const ua = req.headers.get("user-agent") || null;
     const rawToken = await createSessionForUser(Number(row.user_id), ip, ua);
 
