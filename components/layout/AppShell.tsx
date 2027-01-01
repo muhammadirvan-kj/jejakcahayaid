@@ -59,6 +59,7 @@ const NAV_GROUPS = [
   {
     title: "Kontribusi",
     items: [
+      { href: "/tugas/marking", label: "Tugas & Marking", icon: CheckSquare },
       { href: "/kontribusi/tambah", label: "Tambah Lokasi", icon: PlusCircle },
       { href: "/kontribusi/antrian", label: "Antrian Verifikasi", icon: CheckSquare },
     ],
@@ -85,6 +86,12 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
     return {
       title: "Ringkasan Nasional",
       subtitle: "Pantauan basis data wilayah, masjid SIMAS, dan kesiapan program",
+    };
+  }
+  if (pathname.startsWith("/tugas/marking")) {
+    return {
+      title: "Tugas & Marking Levelisasi",
+      subtitle: "Tandai masjid via tabel atau peta, lengkapi IPMI, dan pantau ketercapaian OKR",
     };
   }
   if (pathname.startsWith("/peta")) {
