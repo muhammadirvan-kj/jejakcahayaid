@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# allow env template
+!.env.example
+
+# sumber mentah dataset wilayah (unduh ulang via scripts/regions/build-dataset.mjs)
+/.cache/
