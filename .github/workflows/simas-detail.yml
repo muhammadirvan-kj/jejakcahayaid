@@ -10,26 +10,25 @@ on:
       batch_size:
         description: "Maksimal kartu per batch"
         required: false
-        default: "40000"
+        default: "60000"
         type: string
       concurrency:
         description: "Jumlah worker paralel"
         required: false
-        default: "4"
+        default: "6"
         type: string
       rate_per_sec:
         description: "Batas request global per detik"
         required: false
-        default: "2.5"
+        default: "3.5"
         type: string
       max_minutes:
         description: "Durasi maksimal per run (menit)"
         required: false
-        default: "270"
+        default: "280"
         type: string
-  # Aktifkan jadwal otomatis setelah DATABASE_URL & tabel simas_masjid siap:
-  # schedule:
-  #   - cron: "0 */5 * * *"
+  schedule:
+    - cron: "0 */5 * * *"
 
 concurrency:
   group: simas-detail
@@ -55,8 +54,14 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           PROV_CODE: ${{ inputs.prov_code || '' }}
-          BATCH_SIZE: ${{ inputs.batch_size || '40000' }}
-          CONCURRENCY: ${{ inputs.concurrency || '4' }}
-          RATE_PER_SEC: ${{ inputs.rate_per_sec || '2.5' }}
-          MAX_MINUTES: ${{ inputs.max_minutes || '270' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '60000' }}
+          CONCURRENCY: ${{ inputs.concurrency || '6' }}
+          RATE_PER_SEC: ${{ inputs.rate_per_sec || '3.5' }}
+          MAX_MINUTES: ${{ inputs.max_minutes || '280' }}
         run: node scripts/import/simas-detail.mjs
+
+      - name: Promote enriched batch to locations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PROMOTE_LIMIT: "65000"
+        run: node scripts/import/simas-promote.mjs
