@@ -6,7 +6,16 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Building2,
+  GraduationCap,
+  BookOpen,
+  School,
+  Store,
+  HeartHandshake,
   MapPin,
+  PlusCircle,
+  CheckSquare,
+  Globe2,
+  BarChart3,
   SlidersHorizontal,
   Target,
   Users,
@@ -26,48 +35,123 @@ const NAV_GROUPS = [
     ],
   },
   {
-    title: "Spasial & Direktori",
+    title: "Peta Spasial",
     items: [
-      { href: "/direktori/mosque", label: "Direktori Masjid", icon: Building2 },
-      { href: "/peta", label: "Peta Sebaran", icon: MapPin },
+      { href: "/peta/mosque", label: "Peta Masjid", icon: MapPin },
+      { href: "/peta/school", label: "Peta Sekolah", icon: GraduationCap },
+      { href: "/peta/pesantren", label: "Peta Pesantren", icon: BookOpen },
+      { href: "/peta/university", label: "Peta Kampus", icon: School },
+      { href: "/peta/business", label: "Peta Bisnis", icon: Store },
+      { href: "/peta/ngo", label: "Peta NGO", icon: HeartHandshake },
     ],
   },
   {
-    title: "Tata Kelola",
+    title: "Direktori Data",
+    items: [
+      { href: "/direktori/mosque", label: "Direktori Masjid", icon: Building2 },
+      { href: "/direktori/school", label: "Direktori Sekolah", icon: GraduationCap },
+      { href: "/direktori/pesantren", label: "Direktori Pesantren", icon: BookOpen },
+      { href: "/direktori/university", label: "Direktori Kampus", icon: School },
+      { href: "/direktori/business", label: "Direktori Bisnis", icon: Store },
+      { href: "/direktori/ngo", label: "Direktori NGO", icon: HeartHandshake },
+    ],
+  },
+  {
+    title: "Kontribusi",
+    items: [
+      { href: "/kontribusi/tambah", label: "Tambah Lokasi", icon: PlusCircle },
+      { href: "/kontribusi/antrian", label: "Antrian Verifikasi", icon: CheckSquare },
+    ],
+  },
+  {
+    title: "Analitik & Wilayah",
+    items: [
+      { href: "/deep-dive", label: "Deep-Dive Wilayah", icon: Globe2 },
+      { href: "/analitik", label: "Analitik & Export", icon: BarChart3 },
+      { href: "/okr", label: "OKR & Leaderboard", icon: Target },
+    ],
+  },
+  {
+    title: "Pengaturan",
     items: [
       { href: "/pengaturan/field-dinamis", label: "Field Dinamis", icon: SlidersHorizontal },
-      { href: "/okr", label: "OKR & Target 2027", icon: Target },
       { href: "/pengguna", label: "Akun Workspace", icon: Users },
     ],
   },
 ];
 
-const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  "/": {
-    title: "Ringkasan Nasional",
-    subtitle: "Pantauan basis data wilayah, masjid SIMAS, dan kesiapan program",
-  },
-  "/direktori/mosque": {
-    title: "Direktori Masjid (SIMAS)",
-    subtitle: "320.293 data staging dengan filter wilayah bertingkat & preview foto",
-  },
-  "/peta": {
-    title: "Peta Sebaran Spasial",
-    subtitle: "Visualisasi koordinat hasil pengayaan API detail SIMAS",
-  },
-  "/pengaturan/field-dinamis": {
-    title: "Field Dinamis & IPMI",
-    subtitle: "Skema atribut khusus per segmen, levelisasi 5 level, dan 8 dimensi IPMI",
-  },
-  "/okr": {
-    title: "OKR & Target Wilayah 2027",
-    subtitle: "Periode tahunan & kuartalan tertaut ke indikator field dinamis",
-  },
-  "/pengguna": {
-    title: "Akun Google Workspace",
-    subtitle: "Daftar seed admin provinsi, kab/kota (Jabar & Jatim), dan superadmin",
-  },
-};
+function resolvePageMeta(pathname: string): { title: string; subtitle: string } {
+  if (pathname === "/") {
+    return {
+      title: "Ringkasan Nasional",
+      subtitle: "Pantauan basis data wilayah, masjid SIMAS, dan kesiapan program",
+    };
+  }
+  if (pathname.startsWith("/peta")) {
+    return {
+      title: "Peta Spasial",
+      subtitle: "Sebaran koordinat & kesiapan data per segmen",
+    };
+  }
+  if (pathname === "/direktori/mosque") {
+    return {
+      title: "Direktori Masjid (SIMAS)",
+      subtitle: "320.293 data staging dengan filter wilayah bertingkat & preview foto",
+    };
+  }
+  if (pathname.startsWith("/direktori/")) {
+    return {
+      title: "Direktori Segmen",
+      subtitle: "Data lokasi dari tabel utama locations",
+    };
+  }
+  if (pathname === "/kontribusi/tambah") {
+    return {
+      title: "Tambah Lokasi Baru",
+      subtitle: "Input lokasi 6 segmen beserta atribut field dinamis",
+    };
+  }
+  if (pathname === "/kontribusi/antrian") {
+    return {
+      title: "Antrian Verifikasi",
+      subtitle: "Tinjau, setujui, minta revisi, atau tolak kontribusi lokasi",
+    };
+  }
+  if (pathname === "/deep-dive") {
+    return {
+      title: "Deep-Dive Wilayah",
+      subtitle: "Drill-down progres pendataan per provinsi & kabupaten/kota",
+    };
+  }
+  if (pathname === "/analitik") {
+    return {
+      title: "Analitik & Export",
+      subtitle: "Agregat tipologi masjid, progres koordinat, dan unduh CSV",
+    };
+  }
+  if (pathname === "/pengaturan/field-dinamis") {
+    return {
+      title: "Field Dinamis & IPMI",
+      subtitle: "Kelola field kustom per segmen tanpa ALTER TABLE",
+    };
+  }
+  if (pathname === "/okr") {
+    return {
+      title: "OKR & Leaderboard 2027",
+      subtitle: "Periode tahunan & kuartalan tertaut ke indikator field dinamis",
+    };
+  }
+  if (pathname === "/pengguna") {
+    return {
+      title: "Akun Google Workspace",
+      subtitle: "Seed admin provinsi, kab/kota (Jabar & Jatim), dan superadmin",
+    };
+  }
+  return {
+    title: "Jejak Cahaya",
+    subtitle: "Pemetaan Spasial Nasional",
+  };
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -80,14 +164,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     document.documentElement.setAttribute("data-theme", next);
   };
 
-  const pageMeta = PAGE_TITLES[pathname] ?? {
-    title: "Jejak Cahaya",
-    subtitle: "Pemetaan Spasial Nasional",
-  };
+  const pageMeta = resolvePageMeta(pathname);
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-main)] text-[var(--text-main)]">
-      {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/60 lg:hidden"
@@ -95,14 +175,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Sidebar (dark gradient in both themes, matching prototype) */}
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-800/80 bg-gradient-to-b from-[#0F172A] to-[#090E1A] text-slate-100 transition-transform duration-200 lg:static lg:translate-x-0",
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex h-[68px] items-center justify-between border-b border-slate-800/80 px-5">
+        <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-slate-800/80 px-5">
           <Link href="/" className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#10B981] to-[#059669] text-sm font-bold text-white shadow-[0_2px_10px_rgba(16,185,129,0.35)]">
               JC
@@ -126,33 +205,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.title}>
-              <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 {group.title}
               </div>
-              <ul className="space-y-1">
+              <ul className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active =
                     item.href === "/"
                       ? pathname === "/"
-                      : pathname.startsWith(item.href);
+                      : pathname === item.href ||
+                        pathname.startsWith(`${item.href}/`);
                   return (
                     <li key={item.href}>
                       <Link
                         href={item.href}
                         onClick={() => setSidebarOpen(false)}
                         className={cn(
-                          "flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] font-medium transition-colors",
+                          "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] font-medium transition-colors",
                           active
                             ? "bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)]"
                             : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
                         )}
                       >
                         <Icon className="h-4 w-4 shrink-0" />
-                        <span>{item.label}</span>
+                        <span className="truncate">{item.label}</span>
                       </Link>
                     </li>
                   );
@@ -162,24 +242,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
 
-        <div className="border-t border-slate-800/80 p-4">
-          <div className="flex items-center gap-2.5 rounded-xl bg-slate-800/50 px-3 py-2.5 text-xs text-slate-300">
+        <div className="shrink-0 border-t border-slate-800/80 p-3">
+          <div className="flex items-center gap-2.5 rounded-xl bg-slate-800/50 px-3 py-2 text-xs text-slate-300">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
             <div className="min-w-0">
               <div className="truncate font-semibold text-white">
                 Mode Superadmin
               </div>
-              <div className="truncate text-[11px] text-slate-400">
-                Fase 2 (stub auth aktif)
+              <div className="truncate text-[10px] text-slate-400">
+                Auth OTP aktif di Fase 4
               </div>
             </div>
           </div>
         </div>
       </aside>
 
-      {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-[68px] shrink-0 items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
