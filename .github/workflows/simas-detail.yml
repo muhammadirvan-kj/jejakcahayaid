@@ -27,9 +27,8 @@ on:
         required: false
         default: "270"
         type: string
-  # Aktifkan jadwal otomatis setelah DATABASE_URL & tabel simas_masjid siap:
-  # schedule:
-  #   - cron: "0 */5 * * *"
+  schedule:
+    - cron: "0 */5 * * *"
 
 concurrency:
   group: simas-detail
