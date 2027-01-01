@@ -17,6 +17,11 @@ interface UserRow {
   is_active: boolean;
 }
 
+interface RegionOption {
+  code: string;
+  name: string;
+}
+
 const ROLE_STYLE: Record<string, string> = {
   superadmin: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30",
   admin_provinsi:
@@ -47,9 +52,30 @@ export default function PenggunaPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("admin_kabkota");
-  const [regionCode, setRegionCode] = useState("");
+  const [provCode, setProvCode] = useState("");
+  const [kabCode, setKabCode] = useState("");
+  const [provs, setProvs] = useState<RegionOption[]>([]);
+  const [kabs, setKabs] = useState<RegionOption[]>([]);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/regions")
+      .then((r) => r.json())
+      .then((j) => setProvs(j.data ?? []))
+      .catch(() => {});
+  }, []);
+
+  const loadKabs = useCallback((parentProv: string) => {
+    if (!parentProv) {
+      setKabs([]);
+      return;
+    }
+    fetch(`/api/regions?parent=${encodeURIComponent(parentProv)}`)
+      .then((r) => r.json())
+      .then((j) => setKabs(j.data ?? []))
+      .catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,7 +108,9 @@ export default function PenggunaPage() {
     setName("");
     setEmail("");
     setRole("admin_kabkota");
-    setRegionCode("");
+    setProvCode("");
+    setKabCode("");
+    setKabs([]);
     setErr("");
     setShowForm(false);
   };
@@ -92,7 +120,21 @@ export default function PenggunaPage() {
     setName(u.name);
     setEmail(u.email);
     setRole(u.role);
-    setRegionCode(u.region_code ?? "");
+    const code = u.region_code ?? "";
+    if (code.includes(".")) {
+      const p = code.split(".")[0];
+      setProvCode(p);
+      setKabCode(code);
+      loadKabs(p);
+    } else if (code) {
+      setProvCode(code);
+      setKabCode("");
+      loadKabs(code);
+    } else {
+      setProvCode("");
+      setKabCode("");
+      setKabs([]);
+    }
     setErr("");
     setShowForm(true);
   };
@@ -100,6 +142,22 @@ export default function PenggunaPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
+
+    let resolvedRegionCode: string | null = null;
+    if (role === "admin_provinsi") {
+      if (!provCode) {
+        setErr("Pilih provinsi untuk Admin Provinsi.");
+        return;
+      }
+      resolvedRegionCode = provCode;
+    } else if (role === "admin_kabkota") {
+      if (!kabCode) {
+        setErr("Pilih provinsi dan kabupaten/kota untuk Admin Kab/Kota.");
+        return;
+      }
+      resolvedRegionCode = kabCode;
+    }
+
     setSaving(true);
     try {
       const url = editId ? `/api/users/${editId}` : "/api/users";
@@ -111,12 +169,12 @@ export default function PenggunaPage() {
           name,
           email,
           role,
-          region_code: regionCode || null,
+          region_code: resolvedRegionCode,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setErr(json.error || "Gagal menyimpan pengguna.");
+        setErr(json.error?.message || json.error || "Gagal menyimpan pengguna.");
         return;
       }
       resetForm();
@@ -263,7 +321,17 @@ export default function PenggunaPage() {
               </label>
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value)}
+                onChange={(e) => {
+                  const nextRole = e.target.value;
+                  setRole(nextRole);
+                  if (nextRole === "superadmin") {
+                    setProvCode("");
+                    setKabCode("");
+                    setKabs([]);
+                  } else if (nextRole === "admin_provinsi") {
+                    setKabCode("");
+                  }
+                }}
                 className={inputClass}
               >
                 {ROLES.map((r) => (
@@ -273,17 +341,52 @@ export default function PenggunaPage() {
                 ))}
               </select>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-                Kode Wilayah (opsional)
-              </label>
-              <input
-                value={regionCode}
-                onChange={(e) => setRegionCode(e.target.value)}
-                placeholder="32 / 32.73"
-                className={inputClass}
-              />
-            </div>
+            {role !== "superadmin" && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+                  Provinsi *
+                </label>
+                <select
+                  value={provCode}
+                  onChange={(e) => {
+                    const p = e.target.value;
+                    setProvCode(p);
+                    setKabCode("");
+                    loadKabs(p);
+                  }}
+                  required
+                  className={inputClass}
+                >
+                  <option value="">-- Pilih Provinsi --</option>
+                  {provs.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name} ({p.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {role === "admin_kabkota" && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+                  Kabupaten / Kota *
+                </label>
+                <select
+                  value={kabCode}
+                  onChange={(e) => setKabCode(e.target.value)}
+                  required
+                  disabled={!provCode}
+                  className={`${inputClass} disabled:opacity-50`}
+                >
+                  <option value="">-- Pilih Kab/Kota --</option>
+                  {kabs.map((k) => (
+                    <option key={k.code} value={k.code}>
+                      {k.name} ({k.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div className="flex gap-2">
             <button
