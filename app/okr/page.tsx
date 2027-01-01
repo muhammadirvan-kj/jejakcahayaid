@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
   AlertTriangle,
   Award,
@@ -150,6 +152,7 @@ function getLevelLabel(level: number): string {
 }
 
 export default function OkrPage() {
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<ActiveTab>("leaderboard");
 
   // Master data state
@@ -418,9 +421,20 @@ export default function OkrPage() {
   };
 
   const handleDeleteKr = async (kr: KrRow) => {
-    if (!confirm(`Hapus Key Result "${kr.title}"?`)) return;
+    const ok = await confirm({
+      title: "Hapus Key Result",
+      description: `Hapus Key Result "${kr.title}"?`,
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/okr/${kr.id}?entity=kr`, { method: "DELETE" });
-    if (res.ok) await Promise.all([loadMaster(), loadLeaderboard()]);
+    if (res.ok) {
+      toast.success(`Key Result "${kr.title}" berhasil dihapus.`);
+      await Promise.all([loadMaster(), loadLeaderboard()]);
+    } else {
+      toast.error("Gagal menghapus Key Result.");
+    }
   };
 
   const handleDrillDown = (code: string | null) => {

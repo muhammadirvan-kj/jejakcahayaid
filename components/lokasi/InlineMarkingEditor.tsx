@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { CheckCircle2, Pencil, Save, SlidersHorizontal, X } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
@@ -164,23 +165,29 @@ export function InlineMarkingEditor({
           type: "error",
           text: errMsg,
         });
+        toast.error(errMsg);
         return;
       }
 
+      const okMsg =
+        "Seluruh perubahan atribut & field dinamis berhasil disimpan.";
       setNotice({
         type: "success",
-        text: "Seluruh perubahan atribut & field dinamis berhasil disimpan.",
+        text: okMsg,
       });
+      toast.success(okMsg);
       router.refresh();
       setTimeout(() => {
         setOpen(false);
         setNotice(null);
       }, 900);
     } catch {
+      const netErr = "Terjadi kesalahan jaringan saat menyimpan.";
       setNotice({
         type: "error",
-        text: "Terjadi kesalahan jaringan saat menyimpan.",
+        text: netErr,
       });
+      toast.error(netErr);
     } finally {
       setSaving(false);
     }

@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Briefcase, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 
 interface PositionRow {
   id: string;
@@ -12,6 +14,7 @@ interface PositionRow {
 }
 
 export default function JabatanSdmPage() {
+  const confirm = useConfirm();
   const [rows, setRows] = useState<PositionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -94,13 +97,20 @@ export default function JabatanSdmPage() {
   };
 
   const handleDelete = async (p: PositionRow) => {
-    if (!confirm(`Hapus jabatan "${p.name}"?`)) return;
+    const ok = await confirm({
+      title: "Hapus Jabatan SDM",
+      description: `Hapus jabatan "${p.name}"? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/sdm/positions/${p.id}`, { method: "DELETE" });
     const json = await res.json();
     if (!res.ok) {
-      alert(json.error?.message || "Gagal menghapus jabatan.");
+      toast.error(json.error?.message || "Gagal menghapus jabatan.");
       return;
     }
+    toast.success(`Jabatan "${p.name}" berhasil dihapus.`);
     await load();
   };
 

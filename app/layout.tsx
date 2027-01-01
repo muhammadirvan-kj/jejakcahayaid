@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Albert_Sans, Cabin } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
+import { ConfirmProvider } from "@/components/ui/ConfirmModal";
+import { Toaster } from "sonner";
 
 const cabin = Cabin({
   subsets: ["latin"],
@@ -39,7 +41,10 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full bg-[var(--bg-main)] text-[var(--text-main)]">
-        <AppShell>{children}</AppShell>
+        <ConfirmProvider>
+          <AppShell>{children}</AppShell>
+          <Toaster position="top-right" richColors closeButton />
+        </ConfirmProvider>
       </body>
     </html>
   );

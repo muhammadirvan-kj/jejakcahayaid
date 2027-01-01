@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
   DataTablePagination,
   DataTableSearch,
@@ -38,6 +40,7 @@ const TYPES = [
 ];
 
 export default function FieldDinamisPage() {
+  const confirm = useConfirm();
   const [rows, setRows] = useState<FieldRow[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -156,13 +159,21 @@ export default function FieldDinamisPage() {
   };
 
   const handleDelete = async (f: FieldRow) => {
-    if (!confirm(`Hapus field "${f.label}" (${f.key})?`)) return;
+    const ok = await confirm({
+      title: "Hapus Field Dinamis",
+      description: `Hapus field "${f.label}" (${f.key})?`,
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/fields/${f.id}`, { method: "DELETE" });
     if (res.ok) {
+      toast.success(`Field "${f.label}" berhasil dihapus.`);
       await load();
     } else {
       const j = await res.json();
-      alert(j.error || "Gagal menghapus field.");
+      const msg = typeof j.error === "string" ? j.error : j.error?.message || "Gagal menghapus field.";
+      toast.error(msg);
     }
   };
 

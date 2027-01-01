@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Map, Pencil, PlusCircle, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
   DataTablePagination,
   DataTableSearch,
@@ -60,6 +62,7 @@ function levelBadge(level: number): string {
 }
 
 export default function MasterWilayahPage() {
+  const confirm = useConfirm();
   const [rows, setRows] = useState<RegionRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -197,15 +200,22 @@ export default function MasterWilayahPage() {
   };
 
   const handleDelete = async (r: RegionRow) => {
-    if (!confirm(`Hapus wilayah "${r.name}" (${r.code})?`)) return;
+    const ok = await confirm({
+      title: "Hapus Wilayah",
+      description: `Hapus wilayah "${r.name}" (${r.code})?`,
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/regions/${encodeURIComponent(r.code)}`, {
       method: "DELETE",
     });
     const json = await res.json();
     if (!res.ok) {
-      alert(json?.error?.message ?? "Gagal menghapus wilayah.");
+      toast.error(json?.error?.message ?? "Gagal menghapus wilayah.");
       return;
     }
+    toast.success(`Wilayah "${r.name}" berhasil dihapus.`);
     await load();
   };
 

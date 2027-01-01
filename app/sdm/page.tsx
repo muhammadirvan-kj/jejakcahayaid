@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Pencil, Phone, Plus, Trash2, UsersRound } from "lucide-react";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
   DataTablePagination,
   DataTableSearch,
@@ -34,6 +36,7 @@ interface PositionOption {
 }
 
 export default function SdmWilayahPage() {
+  const confirm = useConfirm();
   const scope = useRegionScope();
   const [rows, setRows] = useState<SdmRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -219,9 +222,20 @@ export default function SdmWilayahPage() {
   };
 
   const handleDelete = async (r: SdmRow) => {
-    if (!confirm(`Hapus data SDM "${r.full_name}"?`)) return;
+    const ok = await confirm({
+      title: "Hapus Data SDM",
+      description: `Hapus data SDM "${r.full_name}"?`,
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/sdm/${r.id}`, { method: "DELETE" });
-    if (res.ok) await load();
+    if (res.ok) {
+      toast.success(`Data SDM "${r.full_name}" berhasil dihapus.`);
+      await load();
+    } else {
+      toast.error("Gagal menghapus data SDM.");
+    }
   };
 
   const inputClass =

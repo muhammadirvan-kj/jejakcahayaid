@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
   CheckCircle2,
   CircleDashed,
@@ -56,6 +58,7 @@ interface RegionOpt {
 }
 
 export default function DirektoriTypePage() {
+  const confirm = useConfirm();
   const params = useParams<{ type: string }>();
   const type = (params?.type || "mosque") as LocationType;
   const meta = ENTITY_CONFIG[type] ?? ENTITY_CONFIG.mosque;
@@ -457,9 +460,20 @@ export default function DirektoriTypePage() {
   };
 
   const handleDelete = async (r: LocationRow) => {
-    if (!confirm(`Hapus "${r.name}"?`)) return;
+    const ok = await confirm({
+      title: "Hapus Lokasi",
+      description: `Hapus "${r.name}" dari direktori?`,
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/locations/${r.id}`, { method: "DELETE" });
-    if (res.ok) await load();
+    if (res.ok) {
+      toast.success(`"${r.name}" berhasil dihapus.`);
+      await load();
+    } else {
+      toast.error("Gagal menghapus lokasi.");
+    }
   };
 
   const exportXlsxUrl = useMemo(() => {

@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
   DataTablePagination,
   DataTableSearch,
@@ -37,6 +39,7 @@ const ROLES = [
 ];
 
 export default function PenggunaPage() {
+  const confirm = useConfirm();
   const [rows, setRows] = useState<UserRow[]>([]);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -195,9 +198,20 @@ export default function PenggunaPage() {
   };
 
   const handleDelete = async (u: UserRow) => {
-    if (!confirm(`Hapus pengguna "${u.name}" (${u.email})?`)) return;
+    const ok = await confirm({
+      title: "Hapus Pengguna",
+      description: `Hapus pengguna "${u.name}" (${u.email})?`,
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/users/${u.id}`, { method: "DELETE" });
-    if (res.ok) await load();
+    if (res.ok) {
+      toast.success(`Pengguna "${u.name}" berhasil dihapus.`);
+      await load();
+    } else {
+      toast.error("Gagal menghapus pengguna.");
+    }
   };
 
   const inputClass =

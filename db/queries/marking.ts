@@ -155,8 +155,8 @@ export async function saveMarkingValues(
   // Pastikan definisi field audit `ipmi_checklist` tersedia jika dikirim
   if (keys.includes("ipmi_checklist")) {
     await query(
-      `INSERT INTO field_definitions (key, label, field_type, applies_to, is_active, group_label)
-       VALUES ('ipmi_checklist', 'Audit Checklist Indikator IPMI', 'multiselect', ARRAY['mosque'], false, 'IPMI')
+      `INSERT INTO field_definitions (key, label, field_type, applies_to, is_active, group_label, options)
+       VALUES ('ipmi_checklist', 'Audit Checklist Indikator IPMI', 'multiselect', ARRAY['mosque']::varchar(20)[], false, 'IPMI', '[]'::jsonb)
        ON CONFLICT (key) DO NOTHING`
     );
   }
