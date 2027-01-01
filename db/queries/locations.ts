@@ -1,0 +1,275 @@
+import "server-only";
+import { query } from "@/lib/db";
+
+export interface ListLocationsParams {
+  type?: string;
+  status?: string;
+  q?: string;
+  limit: number;
+  offset: number;
+}
+
+export async function listLocations(input: ListLocationsParams) {
+  const where: string[] = [];
+  const params: unknown[] = [];
+
+  if (input.type) {
+    params.push(input.type);
+    where.push(`l.type = $${params.length}`);
+  }
+  if (input.status) {
+    const list = input.status
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (list.length === 1) {
+      params.push(list[0]);
+      where.push(`l.status = $${params.length}`);
+    } else if (list.length > 1) {
+      params.push(list);
+      where.push(`l.status = ANY($${params.length})`);
+    }
+  }
+  if (input.q) {
+    params.push(`%${input.q}%`);
+    where.push(`l.name ILIKE $${params.length}`);
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const [dataRes, countRes] = await Promise.all([
+    query(
+      `SELECT l.id, l.region_code, r.name AS region_name, l.type, l.name,
+              l.address, l.lat, l.lng, l.geo_precision, l.status, l.source,
+              l.has_photo, l.created_at
+       FROM locations l
+       LEFT JOIN regions r ON r.code = l.region_code
+       ${whereSql}
+       ORDER BY l.created_at DESC, l.id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, input.limit, input.offset]
+    ),
+    query<{ total: number }>(
+      `SELECT count(*)::int AS total FROM locations l ${whereSql}`,
+      params
+    ),
+  ]);
+
+  return {
+    data: dataRes.rows,
+    total: countRes.rows[0]?.total ?? 0,
+  };
+}
+
+export async function getLocationRegionCode(id: string): Promise<string | null> {
+  const { rows } = await query<{ region_code: string }>(
+    `SELECT region_code FROM locations WHERE id = $1`,
+    [id]
+  );
+  return rows[0]?.region_code ?? null;
+}
+
+export interface CreateLocationInput {
+  regionCode: string;
+  type: string;
+  name: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  phone: string | null;
+  description: string | null;
+  userEmail: string;
+  dynamicValues: Record<string, unknown>;
+}
+
+export async function createLocation(input: CreateLocationInput): Promise<string> {
+  const geoPrecision =
+    input.lat !== null &&
+    input.lng !== null &&
+    Number.isFinite(input.lat) &&
+    Number.isFinite(input.lng)
+      ? "exact"
+      : "unknown";
+
+  const uRes = await query<{ id: string }>(
+    `SELECT id FROM users WHERE email = $1 OR role = 'superadmin' ORDER BY (email = $1) DESC, id ASC LIMIT 1`,
+    [input.userEmail]
+  );
+  const createdBy = uRes.rows[0]?.id ?? null;
+
+  const locRes = await query<{ id: string }>(
+    `INSERT INTO locations
+       (region_code, type, name, address, lat, lng, geo_precision, status, source, phone, description, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'pending','contributor',$8,$9,$10)
+     RETURNING id`,
+    [
+      input.regionCode,
+      input.type,
+      input.name,
+      input.address,
+      input.lat,
+      input.lng,
+      geoPrecision,
+      input.phone,
+      input.description,
+      createdBy,
+    ]
+  );
+  const locationId = locRes.rows[0].id;
+
+  const entries = Object.entries(input.dynamicValues).filter(
+    ([, v]) => v !== "" && v !== null && v !== undefined
+  );
+  if (entries.length > 0) {
+    const fdRes = await query<{ id: string; key: string; field_type: string }>(
+      `SELECT id, key, field_type FROM field_definitions WHERE key = ANY($1)`,
+      [entries.map(([k]) => k)]
+    );
+    const fdMap = new Map(fdRes.rows.map((r) => [r.key, r]));
+    for (const [key, val] of entries) {
+      const fd = fdMap.get(key);
+      if (!fd) continue;
+      if (fd.field_type === "number" || fd.field_type === "integer") {
+        const num = Number(val);
+        if (!Number.isFinite(num)) continue;
+        await query(
+          `INSERT INTO location_field_values (location_id, field_id, value_number)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (location_id, field_id) DO UPDATE SET value_number = EXCLUDED.value_number`,
+          [locationId, fd.id, num]
+        );
+      } else if (fd.field_type === "boolean") {
+        await query(
+          `INSERT INTO location_field_values (location_id, field_id, value_boolean)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (location_id, field_id) DO UPDATE SET value_boolean = EXCLUDED.value_boolean`,
+          [locationId, fd.id, val === true || val === "true"]
+        );
+      } else if (fd.field_type === "date") {
+        await query(
+          `INSERT INTO location_field_values (location_id, field_id, value_date)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (location_id, field_id) DO UPDATE SET value_date = EXCLUDED.value_date`,
+          [locationId, fd.id, String(val)]
+        );
+      } else {
+        await query(
+          `INSERT INTO location_field_values (location_id, field_id, value_text)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (location_id, field_id) DO UPDATE SET value_text = EXCLUDED.value_text`,
+          [locationId, fd.id, String(val)]
+        );
+      }
+    }
+  }
+
+  return locationId;
+}
+
+export interface UpdateLocationInput {
+  name?: string;
+  address?: string | null;
+  status?: string;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+export async function updateLocation(id: string, input: UpdateLocationInput) {
+  const sets: string[] = [];
+  const params: unknown[] = [];
+
+  if (input.name !== undefined) {
+    params.push(input.name);
+    sets.push(`name = $${params.length}`);
+  }
+  if (input.address !== undefined) {
+    params.push(input.address);
+    sets.push(`address = $${params.length}`);
+  }
+  if (input.status !== undefined) {
+    params.push(input.status);
+    sets.push(`status = $${params.length}`);
+  }
+  if (input.lat !== undefined) {
+    params.push(input.lat);
+    sets.push(`lat = $${params.length}`);
+  }
+  if (input.lng !== undefined) {
+    params.push(input.lng);
+    sets.push(`lng = $${params.length}`);
+  }
+
+  if (sets.length === 0) return null;
+
+  params.push(id);
+  const { rows } = await query(
+    `UPDATE locations
+     SET ${sets.join(", ")}, updated_at = NOW()
+     WHERE id = $${params.length}
+     RETURNING id, name, address, status, lat, lng`,
+    params
+  );
+  return rows[0] ?? null;
+}
+
+export async function deleteLocation(id: string) {
+  const { rows } = await query<{ id: string }>(
+    `DELETE FROM locations WHERE id = $1 RETURNING id`,
+    [id]
+  );
+  return rows[0] ?? null;
+}
+
+export async function verifyLocation(
+  id: string,
+  status: "verified" | "rejected" | "needs_revision",
+  note: string | null
+) {
+  const { rows } = await query(
+    `UPDATE locations
+     SET status = $1,
+         rejection_note = CASE WHEN $1 IN ('rejected','needs_revision') THEN $2 ELSE NULL END,
+         verified_at = CASE WHEN $1 = 'verified' THEN NOW() ELSE verified_at END,
+         updated_at = NOW()
+     WHERE id = $3
+     RETURNING id, name, status`,
+    [status, note, id]
+  );
+  return rows[0] ?? null;
+}
+
+export async function listMapPoints(input: {
+  type: string;
+  prov?: string;
+  limit: number;
+}) {
+  const where: string[] = [
+    `l.type = $1`,
+    `l.lat IS NOT NULL`,
+    `l.lng IS NOT NULL`,
+  ];
+  const params: unknown[] = [input.type];
+  if (input.prov) {
+    params.push(`${input.prov}%`);
+    where.push(`l.region_code LIKE $${params.length}`);
+  }
+  params.push(input.limit);
+
+  const { rows } = await query(
+    `SELECT l.id::text AS id, l.name, l.address, l.lat::float8 AS lat, l.lng::float8 AS lng,
+            l.region_code,
+            rp.name AS prov_name,
+            rk.name AS kab_name,
+            rc.name AS kec_name,
+            l.status
+     FROM locations l
+     LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
+     LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
+     LEFT JOIN regions rc ON rc.code = l.region_code
+     WHERE ${where.join(" AND ")}
+     ORDER BY l.created_at DESC, l.id DESC
+     LIMIT $${params.length}`,
+    params
+  );
+
+  return rows;
+}

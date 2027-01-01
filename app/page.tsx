@@ -9,7 +9,7 @@ import {
   ArrowRight,
   Globe2,
 } from "lucide-react";
-import { query } from "@/lib/db";
+import { getOverviewStats } from "@/db/queries/stats";
 import { formatNumber } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -34,38 +34,9 @@ export default async function DashboardPage() {
   }[] = [];
 
   try {
-    const [countsRes, provRes] = await Promise.all([
-      query<typeof stats>(`
-        SELECT
-          (SELECT count(*)::int FROM regions) AS regions,
-          (SELECT count(*)::int FROM users WHERE is_active = true) AS users,
-          (SELECT count(*)::int FROM simas_masjid) AS simas_total,
-          (SELECT count(*)::int FROM simas_masjid WHERE detail_fetched_at IS NOT NULL) AS simas_enriched,
-          (SELECT count(*)::int FROM simas_masjid WHERE coord_quality = 'ok') AS simas_ok_coords,
-          (SELECT count(*)::int FROM simas_masjid WHERE image_url IS NOT NULL) AS simas_with_image,
-          (SELECT count(*)::int FROM locations) AS locations_total,
-          (SELECT count(*)::int FROM field_definitions WHERE is_active = true) AS field_definitions,
-          (SELECT count(*)::int FROM okr_objectives) AS okr_objectives
-      `),
-      query<{
-        prov_code: string;
-        provinsi_raw: string;
-        total: number;
-        enriched: number;
-      }>(`
-        SELECT
-          prov_code,
-          MAX(provinsi_raw) AS provinsi_raw,
-          count(*)::int AS total,
-          count(*) FILTER (WHERE detail_fetched_at IS NOT NULL)::int AS enriched
-        FROM simas_masjid
-        GROUP BY prov_code
-        ORDER BY total DESC
-        LIMIT 10
-      `),
-    ]);
-    if (countsRes.rows[0]) stats = countsRes.rows[0];
-    topProvinces = provRes.rows;
+    const overview = await getOverviewStats();
+    stats = overview.stats;
+    topProvinces = overview.topProvinces;
   } catch (err) {
     console.error("Dashboard DB query error:", err);
   }

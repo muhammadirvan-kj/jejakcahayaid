@@ -1,57 +1,67 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { assertRegionScope } from "@/lib/permissions";
+import { apiError, handleApiError } from "@/lib/api-response";
+import { deleteUser, updateUser } from "@/db/queries/users";
 
 export const dynamic = "force-dynamic";
+
+const updateUserSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    role: z
+      .enum([
+        "superadmin",
+        "admin_nasional",
+        "admin_provinsi",
+        "admin_kabkota",
+        "kontributor",
+        "viewer",
+      ])
+      .optional(),
+    region_code: z
+      .string()
+      .trim()
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v || null)),
+    is_active: z.boolean().optional(),
+  })
+  .refine(
+    (d) =>
+      d.name !== undefined ||
+      d.role !== undefined ||
+      d.region_code !== undefined ||
+      d.is_active !== undefined,
+    { message: "Tidak ada perubahan." }
+  );
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const { id } = await context.params;
     const body = await req.json();
+    const parsed = updateUserSchema.parse(body);
 
-    const sets: string[] = [];
-    const params: unknown[] = [];
+    assertRegionScope(user, parsed.region_code ?? null);
 
-    if (typeof body.name === "string" && body.name.trim()) {
-      params.push(body.name.trim());
-      sets.push(`name = $${params.length}`);
+    const updated = await updateUser(id, {
+      name: parsed.name,
+      role: parsed.role,
+      regionCode: parsed.region_code,
+      isActive: parsed.is_active,
+    });
+    if (!updated) {
+      return apiError("NOT_FOUND", "Pengguna tidak ditemukan.", 404);
     }
-    if (typeof body.role === "string" && body.role.trim()) {
-      params.push(body.role.trim());
-      sets.push(`role = $${params.length}`);
-    }
-    if ("region_code" in body) {
-      params.push(body.region_code ? String(body.region_code).trim() : null);
-      sets.push(`region_code = $${params.length}`);
-    }
-    if (typeof body.is_active === "boolean") {
-      params.push(body.is_active);
-      sets.push(`is_active = $${params.length}`);
-    }
-
-    if (sets.length === 0) {
-      return NextResponse.json({ error: "Tidak ada perubahan." }, { status: 400 });
-    }
-
-    params.push(id);
-    const { rows } = await query(
-      `UPDATE users
-       SET ${sets.join(", ")}, updated_at = NOW()
-       WHERE id = $${params.length}
-       RETURNING id, name, email, role, region_code, is_active`,
-      params
-    );
-    if (rows.length === 0) {
-      return NextResponse.json({ error: "Pengguna tidak ditemukan." }, { status: 404 });
-    }
-    return NextResponse.json({ data: rows[0] });
+    return NextResponse.json({ data: updated });
   } catch (err) {
     console.error("api/users/[id] PATCH error:", err);
-    return NextResponse.json({ error: "Gagal mengubah pengguna." }, { status: 500 });
+    return handleApiError(err, "Gagal mengubah pengguna.");
   }
 }
 
@@ -60,18 +70,17 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
+    assertRegionScope(user, null);
     const { id } = await context.params;
-    const { rows } = await query(
-      `DELETE FROM users WHERE id = $1 RETURNING id`,
-      [id]
-    );
-    if (rows.length === 0) {
-      return NextResponse.json({ error: "Pengguna tidak ditemukan." }, { status: 404 });
+
+    const deleted = await deleteUser(id);
+    if (!deleted) {
+      return apiError("NOT_FOUND", "Pengguna tidak ditemukan.", 404);
     }
     return NextResponse.json({ deleted: id });
   } catch (err) {
     console.error("api/users/[id] DELETE error:", err);
-    return NextResponse.json({ error: "Gagal menghapus pengguna." }, { status: 500 });
+    return handleApiError(err, "Gagal menghapus pengguna.");
   }
 }

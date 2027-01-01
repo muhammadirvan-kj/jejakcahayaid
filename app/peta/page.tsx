@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MapPin, ArrowRight, CheckCircle2, Clock } from "lucide-react";
-import { query } from "@/lib/db";
+import { getSimasCoordSummary } from "@/db/queries/stats";
 import { formatNumber } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -8,16 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function PetaPage() {
   let summary = { total: 0, ok: 0, duplicate: 0, out_of_bounds: 0, missing: 0 };
   try {
-    const res = await query<typeof summary>(`
-      SELECT
-        count(*)::int AS total,
-        count(*) FILTER (WHERE coord_quality = 'ok')::int AS ok,
-        count(*) FILTER (WHERE coord_quality = 'duplicate')::int AS duplicate,
-        count(*) FILTER (WHERE coord_quality = 'out_of_bounds')::int AS out_of_bounds,
-        count(*) FILTER (WHERE coord_quality = 'missing')::int AS missing
-      FROM simas_masjid
-    `);
-    if (res.rows[0]) summary = res.rows[0];
+    summary = await getSimasCoordSummary();
   } catch (err) {
     console.error("Peta summary error:", err);
   }

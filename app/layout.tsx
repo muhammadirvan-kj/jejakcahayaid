@@ -19,6 +19,11 @@ export const metadata: Metadata = {
   title: "Jejak Cahaya — Pemetaan Spasial Nasional",
   description:
     "Platform pemetaan spasial nasional, levelisasi masjid, dan OKR wilayah Indonesia.",
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+  },
 };
 
 export default function RootLayout({

@@ -1,46 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { assertRegionScope } from "@/lib/permissions";
+import { apiError, handleApiError } from "@/lib/api-response";
+import { getLocationRegionCode, verifyLocation } from "@/db/queries/locations";
 
 export const dynamic = "force-dynamic";
+
+const verifyLocationSchema = z.object({
+  status: z.enum(["verified", "rejected", "needs_revision"], {
+    message: "Status verifikasi tidak valid.",
+  }),
+  note: z
+    .string()
+    .trim()
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+});
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const { id } = await context.params;
     const body = await req.json();
-    const status = String(body.status || "").trim();
-    const note = body.note ? String(body.note).trim() : null;
+    const parsed = verifyLocationSchema.parse(body);
 
-    if (!["verified", "rejected", "needs_revision"].includes(status)) {
-      return NextResponse.json(
-        { error: "Status verifikasi tidak valid." },
-        { status: 400 }
-      );
+    const regionCode = await getLocationRegionCode(id);
+    if (!regionCode) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
     }
+    assertRegionScope(user, regionCode);
 
-    const { rows } = await query(
-      `UPDATE locations
-       SET status = $1,
-           rejection_note = CASE WHEN $1 IN ('rejected','needs_revision') THEN $2 ELSE NULL END,
-           verified_at = CASE WHEN $1 = 'verified' THEN NOW() ELSE verified_at END,
-           updated_at = NOW()
-       WHERE id = $3
-       RETURNING id, name, status`,
-      [status, note, id]
-    );
-    if (rows.length === 0) {
-      return NextResponse.json({ error: "Lokasi tidak ditemukan." }, { status: 404 });
+    const updated = await verifyLocation(id, parsed.status, parsed.note);
+    if (!updated) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
     }
-    return NextResponse.json({ data: rows[0] });
+    return NextResponse.json({ data: updated });
   } catch (err) {
     console.error("api/locations/[id]/verify PATCH error:", err);
-    return NextResponse.json(
-      { error: "Gagal memproses verifikasi." },
-      { status: 500 }
-    );
+    return handleApiError(err, "Gagal memproses verifikasi.");
   }
 }

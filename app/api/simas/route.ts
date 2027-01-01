@@ -1,77 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { handleApiError } from "@/lib/api-response";
+import { listSimasMasjid } from "@/db/queries/simas";
 
 export const dynamic = "force-dynamic";
+
+const simasQuerySchema = z.object({
+  q: z.string().trim().optional().default(""),
+  provCode: z.string().trim().optional().default(""),
+  kabCode: z.string().trim().optional().default(""),
+  kecCode: z.string().trim().optional().default(""),
+  coordQuality: z.string().trim().optional().default(""),
+  limit: z.coerce.number().int().min(10).max(100).catch(25),
+  offset: z.coerce.number().int().min(0).catch(0),
+});
 
 export async function GET(req: NextRequest) {
   try {
     await getCurrentUser();
     const sp = req.nextUrl.searchParams;
-    const q = sp.get("q")?.trim() || "";
-    const provCode = sp.get("prov_code")?.trim() || "";
-    const kabCode = sp.get("kab_code")?.trim() || "";
-    const kecCode = sp.get("kec_code")?.trim() || "";
-    const coordQuality = sp.get("coord_quality")?.trim() || "";
-    const limit = Math.min(100, Math.max(10, Number(sp.get("limit") || 25)));
-    const offset = Math.max(0, Number(sp.get("offset") || 0));
+    const parsed = simasQuerySchema.parse({
+      q: sp.get("q") ?? undefined,
+      provCode: sp.get("prov_code") ?? undefined,
+      kabCode: sp.get("kab_code") ?? undefined,
+      kecCode: sp.get("kec_code") ?? undefined,
+      coordQuality: sp.get("coord_quality") ?? undefined,
+      limit: sp.get("limit") ?? undefined,
+      offset: sp.get("offset") ?? undefined,
+    });
 
-    const where: string[] = [];
-    const params: unknown[] = [];
-
-    if (q) {
-      params.push(`%${q}%`);
-      where.push(`(name ILIKE $${params.length} OR card ILIKE $${params.length})`);
-    }
-    if (provCode) {
-      params.push(provCode);
-      where.push(`prov_code = $${params.length}`);
-    }
-    if (kabCode) {
-      params.push(kabCode);
-      where.push(`kab_code = $${params.length}`);
-    }
-    if (kecCode) {
-      params.push(kecCode);
-      where.push(`kec_code = $${params.length}`);
-    }
-    if (coordQuality) {
-      params.push(coordQuality);
-      where.push(`coord_quality = $${params.length}`);
-    }
-
-    const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-
-    const dataParams = [...params, limit, offset];
-    const [dataRes, countRes] = await Promise.all([
-      query(
-        `SELECT card, name, typologi, address, image_url, lat, lng, coord_quality,
-                prov_code, kab_code, kec_code, desa_code,
-                provinsi_raw, kabupaten_raw, kecamatan_raw,
-                detail_fetched_at, promotion_status
-         FROM simas_masjid
-         ${whereSql}
-         ORDER BY name ASC
-         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-        dataParams
-      ),
-      query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM simas_masjid ${whereSql}`,
-        params
-      ),
-    ]);
-
+    const { data, total } = await listSimasMasjid(parsed);
     return NextResponse.json({
-      data: dataRes.rows,
-      total: countRes.rows[0]?.total ?? 0,
-      limit,
-      offset,
+      data,
+      total,
+      limit: parsed.limit,
+      offset: parsed.offset,
     });
   } catch (err) {
     console.error("api/simas error:", err);
-    return NextResponse.json(
-      { error: "Gagal memuat data masjid SIMAS." },
-      { status: 500 }
-    );
+    return handleApiError(err, "Gagal memuat data masjid SIMAS.");
   }
 }

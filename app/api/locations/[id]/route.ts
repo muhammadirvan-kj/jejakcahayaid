@@ -1,63 +1,73 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { assertRegionScope } from "@/lib/permissions";
+import { apiError, handleApiError } from "@/lib/api-response";
+import {
+  deleteLocation,
+  getLocationRegionCode,
+  updateLocation,
+} from "@/db/queries/locations";
 
 export const dynamic = "force-dynamic";
+
+const optionalCoord = z
+  .union([z.number(), z.string(), z.null()])
+  .transform((v) => {
+    if (v === "" || v === null) return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  });
+
+const updateLocationSchema = z
+  .object({
+    name: z.string().trim().min(1, "Nama tidak boleh kosong.").optional(),
+    address: z
+      .string()
+      .trim()
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v || null)),
+    status: z
+      .enum(["verified", "pending", "needs_revision", "rejected"])
+      .optional(),
+    lat: optionalCoord.optional(),
+    lng: optionalCoord.optional(),
+  })
+  .refine(
+    (data) =>
+      data.name !== undefined ||
+      data.address !== undefined ||
+      data.status !== undefined ||
+      data.lat !== undefined ||
+      data.lng !== undefined,
+    { message: "Tidak ada perubahan." }
+  );
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const { id } = await context.params;
     const body = await req.json();
+    const parsed = updateLocationSchema.parse(body);
 
-    const sets: string[] = [];
-    const params: unknown[] = [];
+    const regionCode = await getLocationRegionCode(id);
+    if (!regionCode) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
+    }
+    assertRegionScope(user, regionCode);
 
-    if (typeof body.name === "string" && body.name.trim()) {
-      params.push(body.name.trim());
-      sets.push(`name = $${params.length}`);
+    const updated = await updateLocation(id, parsed);
+    if (!updated) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
     }
-    if ("address" in body) {
-      params.push(body.address ? String(body.address).trim() : null);
-      sets.push(`address = $${params.length}`);
-    }
-    if (typeof body.status === "string" && body.status.trim()) {
-      params.push(body.status.trim());
-      sets.push(`status = $${params.length}`);
-    }
-    if ("lat" in body) {
-      const lat = body.lat !== "" && body.lat != null ? Number(body.lat) : null;
-      params.push(Number.isFinite(lat as number) ? lat : null);
-      sets.push(`lat = $${params.length}`);
-    }
-    if ("lng" in body) {
-      const lng = body.lng !== "" && body.lng != null ? Number(body.lng) : null;
-      params.push(Number.isFinite(lng as number) ? lng : null);
-      sets.push(`lng = $${params.length}`);
-    }
-
-    if (sets.length === 0) {
-      return NextResponse.json({ error: "Tidak ada perubahan." }, { status: 400 });
-    }
-
-    params.push(id);
-    const { rows } = await query(
-      `UPDATE locations
-       SET ${sets.join(", ")}, updated_at = NOW()
-       WHERE id = $${params.length}
-       RETURNING id, name, address, status, lat, lng`,
-      params
-    );
-    if (rows.length === 0) {
-      return NextResponse.json({ error: "Lokasi tidak ditemukan." }, { status: 404 });
-    }
-    return NextResponse.json({ data: rows[0] });
+    return NextResponse.json({ data: updated });
   } catch (err) {
     console.error("api/locations/[id] PATCH error:", err);
-    return NextResponse.json({ error: "Gagal mengubah lokasi." }, { status: 500 });
+    return handleApiError(err, "Gagal mengubah lokasi.");
   }
 }
 
@@ -66,18 +76,22 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const { id } = await context.params;
-    const { rows } = await query(
-      `DELETE FROM locations WHERE id = $1 RETURNING id`,
-      [id]
-    );
-    if (rows.length === 0) {
-      return NextResponse.json({ error: "Lokasi tidak ditemukan." }, { status: 404 });
+
+    const regionCode = await getLocationRegionCode(id);
+    if (!regionCode) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
+    }
+    assertRegionScope(user, regionCode);
+
+    const deleted = await deleteLocation(id);
+    if (!deleted) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
     }
     return NextResponse.json({ deleted: id });
   } catch (err) {
     console.error("api/locations/[id] DELETE error:", err);
-    return NextResponse.json({ error: "Gagal menghapus lokasi." }, { status: 500 });
+    return handleApiError(err, "Gagal menghapus lokasi.");
   }
 }

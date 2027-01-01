@@ -102,8 +102,8 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
   }
   if (pathname === "/direktori/mosque") {
     return {
-      title: "Direktori Masjid (SIMAS)",
-      subtitle: "320.293 data staging dengan filter wilayah bertingkat & preview foto",
+      title: "Direktori Masjid",
+      subtitle: "Daftar masjid dari tabel utama locations dengan pencarian & filter status",
     };
   }
   if (pathname.startsWith("/direktori/")) {

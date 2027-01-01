@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MapPin, ArrowRight, CheckCircle2, Clock } from "lucide-react";
-import { query } from "@/lib/db";
+import { getLocationPrecisionSummary } from "@/db/queries/stats";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import { formatNumber } from "@/lib/utils";
 import MapWrapper from "@/components/map/MapWrapper";
@@ -19,17 +19,7 @@ export default async function PetaTypePage({
 
   let summary = { total: 0, exact: 0, kecamatan: 0, unknown: 0 };
   try {
-    const res = await query<typeof summary>(
-      `SELECT
-         count(*)::int AS total,
-         count(*) FILTER (WHERE geo_precision = 'exact')::int AS exact,
-         count(*) FILTER (WHERE geo_precision = 'kecamatan')::int AS kecamatan,
-         count(*) FILTER (WHERE geo_precision = 'unknown')::int AS unknown
-       FROM locations
-       WHERE type = $1`,
-      [type]
-    );
-    if (res.rows[0]) summary = res.rows[0];
+    summary = await getLocationPrecisionSummary(type);
   } catch (err) {
     console.error("Peta type error:", err);
   }
