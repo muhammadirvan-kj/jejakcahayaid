@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { MapPin, Pencil, PlusCircle, Trash2 } from "lucide-react";
+import { Eye, MapPin, Pencil, PlusCircle, Trash2 } from "lucide-react";
 import {
   ENTITY_CONFIG,
   STATUS_BADGE,
@@ -290,9 +290,12 @@ export default function DirektoriTypePage() {
                         {(page - 1) * pageSize + idx + 1}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[var(--heading-text)]">
+                        <Link
+                          href={`/lokasi/${r.id}`}
+                          className="font-semibold text-[var(--heading-text)] hover:text-emerald-500 hover:underline"
+                        >
                           {r.name}
-                        </div>
+                        </Link>
                         {r.address && (
                           <div className="text-xs text-[var(--text-muted)]">
                             {r.address}
@@ -321,6 +324,13 @@ export default function DirektoriTypePage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1.5">
+                          <Link
+                            href={`/lokasi/${r.id}`}
+                            title="Lihat Detail"
+                            className="rounded-lg border border-emerald-500/30 p-1.5 text-emerald-500 hover:bg-emerald-500/10"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </Link>
                           <button
                             type="button"
                             onClick={() => openEdit(r)}

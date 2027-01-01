@@ -26,6 +26,8 @@ import {
   ShieldCheck,
   Settings,
   UserCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -170,6 +172,12 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
       subtitle: "Seed admin provinsi, kab/kota (Jabar & Jatim), dan superadmin",
     };
   }
+  if (pathname.startsWith("/lokasi/")) {
+    return {
+      title: "Detail Lokasi",
+      subtitle: "Profil lengkap, level masjid, skor IPMI, field dinamis, dan galeri foto",
+    };
+  }
   return {
     title: "Jejak Cahaya",
     subtitle: "Pemetaan Spasial Nasional",
@@ -179,6 +187,7 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">("light");
 
   const toggleTheme = () => {
@@ -200,8 +209,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-slate-800/80 bg-gradient-to-b from-[#0F172A] to-[#090E1A] text-slate-100 transition-transform duration-200 lg:static lg:translate-x-0",
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 left-0 z-40 flex h-screen w-[272px] shrink-0 flex-col border-r border-slate-800/80 bg-gradient-to-b from-[#0F172A] to-[#090E1A] text-slate-100 transition-all duration-200 lg:sticky lg:top-0",
+          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+          !desktopSidebarOpen && "lg:hidden"
         )}
       >
         <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-slate-800/80 px-5">
@@ -290,6 +300,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               aria-label="Buka menu"
             >
               <Menu className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDesktopSidebarOpen((v) => !v)}
+              className="hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-2 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--heading-text)] lg:inline-flex"
+              aria-label={desktopSidebarOpen ? "Sembunyikan sidebar" : "Tampilkan sidebar"}
+              title={desktopSidebarOpen ? "Sembunyikan sidebar" : "Tampilkan sidebar"}
+            >
+              {desktopSidebarOpen ? (
+                <PanelLeftClose className="h-4 w-4" />
+              ) : (
+                <PanelLeftOpen className="h-4 w-4" />
+              )}
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold leading-tight sm:text-xl">

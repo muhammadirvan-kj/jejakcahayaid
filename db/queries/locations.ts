@@ -273,3 +273,89 @@ export async function listMapPoints(input: {
 
   return rows;
 }
+
+export async function getLocationDetail(id: string) {
+  const [locRes, fieldsRes, photosRes] = await Promise.all([
+    query<{
+      id: string;
+      region_code: string;
+      prov_name: string | null;
+      kab_name: string | null;
+      kec_name: string | null;
+      type: string;
+      name: string;
+      address: string | null;
+      lat: number | null;
+      lng: number | null;
+      geo_precision: string;
+      status: string;
+      source: string;
+      phone: string | null;
+      description: string | null;
+      simas_card: string | null;
+      simas_image_url: string | null;
+      created_at: string;
+      updated_at: string;
+    }>(
+      `SELECT l.id::text AS id, l.region_code,
+              rp.name AS prov_name,
+              rk.name AS kab_name,
+              rc.name AS kec_name,
+              l.type, l.name, l.address,
+              l.lat::float8 AS lat, l.lng::float8 AS lng,
+              l.geo_precision, l.status, l.source,
+              l.phone, l.description,
+              l.external_id AS simas_card,
+              sm.image_url AS simas_image_url,
+              l.created_at::text AS created_at,
+              l.updated_at::text AS updated_at
+       FROM locations l
+       LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
+       LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
+       LEFT JOIN regions rc ON rc.code = l.region_code
+       LEFT JOIN simas_masjid sm ON sm.card = l.external_id
+       WHERE l.id = $1`,
+      [id]
+    ),
+    query<{
+      key: string;
+      label: string;
+      group_label: string;
+      field_type: string;
+      value_text: string | null;
+      value_number: string | null;
+      value_boolean: boolean | null;
+      value_date: string | null;
+    }>(
+      `SELECT fd.key, fd.label, COALESCE(fd.group_label, 'Umum') AS group_label,
+              fd.field_type::text AS field_type,
+              lfv.value_text, lfv.value_number::text AS value_number,
+              lfv.value_boolean, lfv.value_date::text AS value_date
+       FROM location_field_values lfv
+       JOIN field_definitions fd ON fd.id = lfv.field_id
+       WHERE lfv.location_id = $1
+       ORDER BY fd.sort_order ASC, fd.id ASC`,
+      [id]
+    ),
+    query<{
+      id: string;
+      url: string;
+      caption: string | null;
+    }>(
+      `SELECT id::text AS id, url, caption
+       FROM location_photos
+       WHERE location_id = $1
+       ORDER BY sort_order ASC, id ASC`,
+      [id]
+    ).catch(() => ({ rows: [] as { id: string; url: string; caption: string | null }[] })),
+  ]);
+
+  const location = locRes.rows[0] ?? null;
+  if (!location) return null;
+
+  return {
+    location,
+    fields: fieldsRes.rows,
+    photos: photosRes.rows,
+  };
+}

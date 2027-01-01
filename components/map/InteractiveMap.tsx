@@ -134,9 +134,9 @@ export default function InteractiveMap({
           ${p.typologi ? `<div style="font-size:11px;color:#059669;font-weight:600;margin-top:2px">${p.typologi}</div>` : ""}
           ${regionLine ? `<div style="font-size:11px;color:#475569;margin-top:4px">${regionLine}</div>` : ""}
           ${p.address ? `<div style="font-size:11px;color:#64748b;margin-top:2px">${p.address}</div>` : ""}
-          <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;font-size:11px">
-            <span style="color:#64748b">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span>
-            <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer" style="color:#059669;font-weight:600;text-decoration:none">Google Maps ↗</a>
+          <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px">
+            <a href="/lokasi/${p.id}" style="color:#059669;font-weight:700;text-decoration:none">Lihat Detail →</a>
+            <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer" style="color:#475569;font-weight:600;text-decoration:none">Google Maps ↗</a>
           </div>
         </div>
       `;
