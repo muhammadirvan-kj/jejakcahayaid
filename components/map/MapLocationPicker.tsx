@@ -38,7 +38,7 @@ export default function MapLocationPicker({
 
     const pinIcon = L.divIcon({
       className: "",
-      html: `<div style="width:24px;height:24px;border-radius:9999px;background:#10b981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>`,
+      html: `<div style="width:24px;height:24px;border-radius:9999px;background:#7C3AED;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.45);"></div>`,
       iconSize: [24, 24],
       iconAnchor: [12, 12],
     });
@@ -220,7 +220,7 @@ export default function MapLocationPicker({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
         <span>
-          Klik di peta atau geser pin hijau untuk menentukan titik lokasi yang tepat.
+          Klik di peta atau geser pin ungu untuk menentukan titik lokasi yang tepat.
         </span>
         {lat && lng ? (
           <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">

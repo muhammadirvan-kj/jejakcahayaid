@@ -26,12 +26,12 @@ interface RegionOpt {
 }
 
 const SEGMENT_COLORS: Record<string, string> = {
-  mosque: "#10B981",
-  school: "#3B82F6",
-  pesantren: "#8B5CF6",
-  university: "#F59E0B",
-  business: "#EC4899",
-  ngo: "#06B6D4",
+  mosque: "#7C3AED",     // Ungu
+  school: "#1D4ED8",     // Biru Tua
+  pesantren: "#0D9488",  // Toska
+  university: "#DC2626", // Merah
+  business: "#111827",   // Hitam
+  ngo: "#475569",        // Abu Gelap
 };
 
 export default function InteractiveMap({
@@ -109,7 +109,7 @@ export default function InteractiveMap({
     layer.clearLayers();
     if (points.length === 0) return;
 
-    const color = SEGMENT_COLORS[type] ?? "#10B981";
+    const color = SEGMENT_COLORS[type] ?? "#7C3AED";
     const bounds: L.LatLngExpression[] = [];
 
     const sp =
