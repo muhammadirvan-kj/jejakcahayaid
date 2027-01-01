@@ -1,0 +1,62 @@
+name: SIMAS Detail Enrichment
+
+on:
+  workflow_dispatch:
+    inputs:
+      prov_code:
+        description: "Kode provinsi Kemendagri (kosongkan untuk semua)"
+        required: false
+        type: string
+      batch_size:
+        description: "Maksimal kartu per batch"
+        required: false
+        default: "40000"
+        type: string
+      concurrency:
+        description: "Jumlah worker paralel"
+        required: false
+        default: "4"
+        type: string
+      rate_per_sec:
+        description: "Batas request global per detik"
+        required: false
+        default: "2.5"
+        type: string
+      max_minutes:
+        description: "Durasi maksimal per run (menit)"
+        required: false
+        default: "270"
+        type: string
+  # Aktifkan jadwal otomatis setelah DATABASE_URL & tabel simas_masjid siap:
+  # schedule:
+  #   - cron: "0 */5 * * *"
+
+concurrency:
+  group: simas-detail
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pg driver
+        run: npm install --no-save pg
+
+      - name: Run SIMAS detail enrichment batch
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PROV_CODE: ${{ inputs.prov_code || '' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '40000' }}
+          CONCURRENCY: ${{ inputs.concurrency || '4' }}
+          RATE_PER_SEC: ${{ inputs.rate_per_sec || '2.5' }}
+          MAX_MINUTES: ${{ inputs.max_minutes || '270' }}
+        run: node scripts/import/simas-detail.mjs
