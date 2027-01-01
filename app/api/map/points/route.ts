@@ -27,7 +27,8 @@ export async function GET(req: NextRequest) {
 
       const { rows } = await query(
         `SELECT s.card AS id, s.name, s.address, s.lat::float8 AS lat, s.lng::float8 AS lng,
-                s.prov_name, s.kab_name, s.kec_name, s.typologi, s.image_url, s.promotion_status
+                s.provinsi_raw AS prov_name, s.kabupaten_raw AS kab_name, s.kecamatan_raw AS kec_name,
+                s.typologi, s.image_url, s.promotion_status
          FROM simas_masjid s
          WHERE ${where.join(" AND ")}
          ORDER BY s.detail_fetched_at DESC
