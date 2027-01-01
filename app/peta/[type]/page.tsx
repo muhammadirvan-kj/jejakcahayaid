@@ -4,6 +4,7 @@ import { MapPin, ArrowRight, CheckCircle2, Clock } from "lucide-react";
 import { query } from "@/lib/db";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import { formatNumber } from "@/lib/utils";
+import MapWrapper from "@/components/map/MapWrapper";
 
 export const dynamic = "force-dynamic";
 
@@ -119,15 +120,7 @@ export default async function PetaTypePage({
         </div>
       </div>
 
-      <div className="flex h-[360px] flex-col items-center justify-center rounded-[14px] border border-dashed border-[var(--border-color)] bg-[var(--bg-card)] px-6 text-center">
-        <MapPin className="h-10 w-10 text-emerald-400/60" />
-        <p className="mt-3 font-[family-name:var(--font-cabin)] text-lg font-bold">
-          Kanvas Peta Interaktif {meta.plural}
-        </p>
-        <p className="mt-1 max-w-md text-sm text-[var(--text-muted)]">
-          Siap dihubungkan ke marker cluster Leaflet setelah koordinat terisi atau lokasi baru ditambahkan lewat menu Kontribusi.
-        </p>
-      </div>
+      <MapWrapper type={type} label={meta.plural} />
     </div>
   );
 }
