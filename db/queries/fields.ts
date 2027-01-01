@@ -4,7 +4,7 @@ import { query } from "@/lib/db";
 export async function listFieldDefinitions() {
   const { rows } = await query(
     `SELECT id, key, label, description, field_type, is_required, is_active,
-            applies_to, options, group_label, sort_order
+            applies_to, options, validation, group_label, sort_order
      FROM field_definitions
      ORDER BY sort_order ASC, id ASC`
   );
@@ -18,14 +18,15 @@ export async function createFieldDefinition(input: {
   fieldType: string;
   isRequired: boolean;
   appliesTo: string[];
-  options: string[] | null;
+  options: Array<string | { value: string; label: string }> | null;
+  validation?: Record<string, unknown> | null;
   groupLabel: string;
 }) {
   const { rows } = await query(
     `INSERT INTO field_definitions
-       (key, label, description, field_type, is_required, is_active, applies_to, options, group_label, sort_order)
-     VALUES ($1,$2,$3,$4::field_type,$5,true,$6,$7::jsonb,$8,100)
-     RETURNING id, key, label, description, field_type, is_required, is_active, applies_to, options, group_label, sort_order`,
+       (key, label, description, field_type, is_required, is_active, applies_to, options, validation, group_label, sort_order)
+     VALUES ($1,$2,$3,$4::field_type,$5,true,$6,$7::jsonb,$8::jsonb,$9,100)
+     RETURNING id, key, label, description, field_type, is_required, is_active, applies_to, options, validation, group_label, sort_order`,
     [
       input.key,
       input.label,
@@ -34,6 +35,7 @@ export async function createFieldDefinition(input: {
       input.isRequired,
       input.appliesTo,
       input.options ? JSON.stringify(input.options) : null,
+      input.validation ? JSON.stringify(input.validation) : null,
       input.groupLabel,
     ]
   );
@@ -50,6 +52,8 @@ export async function updateFieldDefinition(
     groupLabel?: string;
     appliesTo?: string[];
     isRequired?: boolean;
+    options?: Array<string | { value: string; label: string }> | null;
+    validation?: Record<string, unknown> | null;
   }
 ) {
   const fields: string[] = [];
@@ -69,7 +73,7 @@ export async function updateFieldDefinition(
   }
   if (input.fieldType !== undefined) {
     params.push(input.fieldType);
-    fields.push(`field_type = $${params.length}`);
+    fields.push(`field_type = $${params.length}::field_type`);
   }
   if (input.groupLabel !== undefined) {
     params.push(input.groupLabel);
@@ -83,6 +87,14 @@ export async function updateFieldDefinition(
     params.push(input.isRequired);
     fields.push(`is_required = $${params.length}`);
   }
+  if (input.options !== undefined) {
+    params.push(input.options ? JSON.stringify(input.options) : null);
+    fields.push(`options = $${params.length}::jsonb`);
+  }
+  if (input.validation !== undefined) {
+    params.push(input.validation ? JSON.stringify(input.validation) : null);
+    fields.push(`validation = $${params.length}::jsonb`);
+  }
 
   if (fields.length === 0) return null;
 
@@ -91,7 +103,7 @@ export async function updateFieldDefinition(
     `UPDATE field_definitions
      SET ${fields.join(", ")}, updated_at = NOW()
      WHERE id = $${params.length}
-     RETURNING id, key, label, description, field_type, is_required, is_active, applies_to, group_label`,
+     RETURNING id, key, label, description, field_type, is_required, is_active, applies_to, options, validation, group_label`,
     params
   );
   return rows[0] ?? null;

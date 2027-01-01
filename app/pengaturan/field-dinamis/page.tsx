@@ -17,6 +17,8 @@ interface FieldRow {
   is_required: boolean;
   is_active: boolean;
   applies_to: string[];
+  options?: Array<string | { value: string; label?: string }> | null;
+  validation?: { min?: number; max?: number } | null;
   group_label: string | null;
 }
 
@@ -54,6 +56,8 @@ export default function FieldDinamisPage() {
   const [groupLabel, setGroupLabel] = useState("Umum");
   const [description, setDescription] = useState("");
   const [options, setOptions] = useState("");
+  const [minVal, setMinVal] = useState("");
+  const [maxVal, setMaxVal] = useState("");
   const [appliesTo, setAppliesTo] = useState<string[]>(["mosque"]);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -110,6 +114,8 @@ export default function FieldDinamisPage() {
     setGroupLabel("Umum");
     setDescription("");
     setOptions("");
+    setMinVal("");
+    setMaxVal("");
     setAppliesTo(["mosque"]);
     setErr("");
     setShowForm(false);
@@ -122,6 +128,19 @@ export default function FieldDinamisPage() {
     setFieldType(f.field_type);
     setGroupLabel(f.group_label || "Umum");
     setDescription(f.description || "");
+    const optText = Array.isArray(f.options)
+      ? f.options
+          .map((o) => (typeof o === "string" ? o : o.label || o.value))
+          .filter(Boolean)
+          .join(", ")
+      : "";
+    setOptions(optText);
+    setMinVal(
+      typeof f.validation?.min === "number" ? String(f.validation.min) : ""
+    );
+    setMaxVal(
+      typeof f.validation?.max === "number" ? String(f.validation.max) : ""
+    );
     setAppliesTo(f.applies_to.length > 0 ? f.applies_to : ["mosque"]);
     setErr("");
     setShowForm(true);
@@ -154,6 +173,17 @@ export default function FieldDinamisPage() {
     try {
       const url = editId ? `/api/fields/${editId}` : "/api/fields";
       const method = editId ? "PATCH" : "POST";
+      const needsOptions =
+        fieldType === "select" || fieldType === "multiselect";
+      const needsRange = fieldType === "number" || fieldType === "integer";
+      const validation =
+        needsRange && (minVal.trim() !== "" || maxVal.trim() !== "")
+          ? {
+              ...(minVal.trim() !== "" ? { min: Number(minVal) } : {}),
+              ...(maxVal.trim() !== "" ? { max: Number(maxVal) } : {}),
+            }
+          : null;
+
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -164,7 +194,8 @@ export default function FieldDinamisPage() {
           group_label: groupLabel,
           description,
           applies_to: appliesTo,
-          options,
+          ...(needsOptions ? { options } : {}),
+          ...(needsRange ? { validation } : {}),
         }),
       });
       const json = await res.json();
@@ -266,10 +297,14 @@ export default function FieldDinamisPage() {
                 className={inputClass}
               />
             </div>
-            {!editId && (fieldType === "select" || fieldType === "multiselect") && (
+            {(fieldType === "select" || fieldType === "multiselect") && (
               <div className="sm:col-span-2 lg:col-span-4">
                 <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-                  Opsi (pisahkan dengan koma)
+                  Opsi Dinamis (pisahkan dengan koma — otomatis jadi{" "}
+                  {fieldType === "multiselect"
+                    ? "Multi-Ceklis"
+                    : "Dynamic Dropdown"}
+                  )
                 </label>
                 <input
                   value={options}
@@ -278,6 +313,34 @@ export default function FieldDinamisPage() {
                   className={inputClass}
                 />
               </div>
+            )}
+            {(fieldType === "number" || fieldType === "integer") && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+                    Batas Min Slider (Opsional)
+                  </label>
+                  <input
+                    type="number"
+                    value={minVal}
+                    onChange={(e) => setMinVal(e.target.value)}
+                    placeholder="0"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+                    Batas Maks Slider (Opsional)
+                  </label>
+                  <input
+                    type="number"
+                    value={maxVal}
+                    onChange={(e) => setMaxVal(e.target.value)}
+                    placeholder="100"
+                    className={inputClass}
+                  />
+                </div>
+              </>
             )}
           </div>
 

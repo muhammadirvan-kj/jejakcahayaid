@@ -42,7 +42,14 @@ const createFieldSchema = z.object({
         ? v
         : ["mosque", "school", "pesantren", "university", "business", "ngo"]
     ),
-  options: z.union([z.array(z.string()), z.string(), z.null()]).optional(),
+  options: z
+    .union([
+      z.array(z.union([z.string(), z.object({ value: z.string(), label: z.string() })])),
+      z.string(),
+      z.null(),
+    ])
+    .optional(),
+  validation: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export async function GET() {
@@ -82,6 +89,7 @@ export async function POST(req: NextRequest) {
       isRequired: parsed.is_required,
       appliesTo: parsed.applies_to,
       options,
+      validation: parsed.validation ?? null,
       groupLabel: parsed.group_label,
     });
     return NextResponse.json({ data: created }, { status: 201 });

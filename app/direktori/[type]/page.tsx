@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/DataTableControls";
 import SimasStagingTable from "@/components/direktori/SimasStagingTable";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { RangeSlider } from "@/components/ui/RangeSlider";
+import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
 
 interface LocationRow {
   id: string;
@@ -51,13 +53,30 @@ interface FieldDef {
   is_active: boolean;
   applies_to: string[] | null;
   options: Array<string | { value: string; label?: string }> | null;
+  validation?: { min?: number; max?: number } | null;
   group_label: string | null;
 }
 
 type DynamicFilterState = Record<
   string,
-  string | { min?: string; max?: string }
+  string | string[] | { min?: string; max?: string }
 >;
+
+function getRangeBounds(f: FieldDef): { min: number; max: number } {
+  const vMin = typeof f.validation?.min === "number" ? f.validation.min : undefined;
+  const vMax = typeof f.validation?.max === "number" ? f.validation.max : undefined;
+  if (vMin !== undefined && vMax !== undefined && vMax > vMin) {
+    return { min: vMin, max: vMax };
+  }
+  const keyLower = `${f.key} ${f.label}`.toLowerCase();
+  if (keyLower.includes("ipmi") || keyLower.includes("skor") || keyLower.includes("persen")) {
+    return { min: vMin ?? 0, max: vMax ?? 100 };
+  }
+  if (keyLower.includes("jamaah") || keyLower.includes("kapasitas") || keyLower.includes("santri") || keyLower.includes("siswa")) {
+    return { min: vMin ?? 0, max: vMax ?? 5000 };
+  }
+  return { min: vMin ?? 0, max: vMax ?? 200 };
+}
 
 function normalizeOptions(
   opts: FieldDef["options"]
@@ -199,10 +218,13 @@ export default function DirektoriTypePage() {
 
   // Clean dynamic filters for API & URL
   const cleanedDynamicFilters = useMemo(() => {
-    const out: Record<string, string | { min?: number; max?: number }> = {};
+    const out: Record<string, string | string[] | { min?: number; max?: number }> = {};
     for (const [k, v] of Object.entries(dynamicFilters)) {
       if (typeof v === "string") {
         if (v.trim()) out[k] = v.trim();
+      } else if (Array.isArray(v)) {
+        const arr = v.map((s) => s.trim()).filter(Boolean);
+        if (arr.length > 0) out[k] = arr;
       } else if (v && typeof v === "object") {
         const min = v.min?.trim() ? Number(v.min) : undefined;
         const max = v.max?.trim() ? Number(v.max) : undefined;
@@ -311,18 +333,26 @@ export default function DirektoriTypePage() {
     setPage(1);
   };
 
-  const setDynamicRange = (key: string, bound: "min" | "max", val: string) => {
+  const setDynamicMulti = (key: string, vals: string[]) => {
     setDynamicFilters((prev) => {
-      const curr =
-        prev[key] && typeof prev[key] === "object"
-          ? (prev[key] as { min?: string; max?: string })
-          : {};
-      const updated = { ...curr, [bound]: val };
       const next = { ...prev };
-      if (!updated.min?.trim() && !updated.max?.trim()) {
+      if (vals.length === 0) delete next[key];
+      else next[key] = vals;
+      return next;
+    });
+    setPage(1);
+  };
+
+  const setDynamicRangePair = (key: string, min?: number, max?: number) => {
+    setDynamicFilters((prev) => {
+      const next = { ...prev };
+      if (min === undefined && max === undefined) {
         delete next[key];
       } else {
-        next[key] = updated;
+        next[key] = {
+          ...(min !== undefined ? { min: String(min) } : {}),
+          ...(max !== undefined ? { max: String(max) } : {}),
+        };
       }
       return next;
     });
@@ -414,6 +444,8 @@ export default function DirektoriTypePage() {
               ? "Ya"
               : "Tidak"
             : v;
+      } else if (Array.isArray(v)) {
+        valText = v.join(", ");
       } else {
         const parts: string[] = [];
         if (v.min !== undefined) parts.push(`≥ ${v.min}`);
@@ -686,10 +718,7 @@ export default function DirektoriTypePage() {
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {fieldDefs.map((f) => {
                       const val = dynamicFilters[f.key];
-                      if (
-                        f.field_type === "select" ||
-                        f.field_type === "multiselect"
-                      ) {
+                      if (f.field_type === "select") {
                         const opts = normalizeOptions(f.options);
                         return (
                           <div key={f.key}>
@@ -704,6 +733,28 @@ export default function DirektoriTypePage() {
                                 ...opts,
                               ]}
                               placeholder={`Semua ${f.label}`}
+                            />
+                          </div>
+                        );
+                      }
+
+                      if (f.field_type === "multiselect") {
+                        const opts = normalizeOptions(f.options);
+                        const selected = Array.isArray(val)
+                          ? val
+                          : typeof val === "string" && val
+                            ? [val]
+                            : [];
+                        return (
+                          <div key={f.key}>
+                            <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                              {f.label} (Multi-Ceklis)
+                            </label>
+                            <MultiCheckSelect
+                              values={selected}
+                              onChange={(vals) => setDynamicMulti(f.key, vals)}
+                              options={opts}
+                              placeholder={`Pilih ${f.label}...`}
                             />
                           </div>
                         );
@@ -734,32 +785,33 @@ export default function DirektoriTypePage() {
                         f.field_type === "integer"
                       ) {
                         const range =
-                          val && typeof val === "object" ? val : {};
+                          val && typeof val === "object" && !Array.isArray(val)
+                            ? val
+                            : {};
+                        const bounds = getRangeBounds(f);
+                        const curMin =
+                          range.min !== undefined && range.min !== ""
+                            ? Number(range.min)
+                            : undefined;
+                        const curMax =
+                          range.max !== undefined && range.max !== ""
+                            ? Number(range.max)
+                            : undefined;
                         return (
                           <div key={f.key}>
                             <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
-                              {f.label} (Rentang)
+                              {f.label}
                             </label>
-                            <div className="grid grid-cols-2 gap-2">
-                              <input
-                                type="number"
-                                placeholder="Min"
-                                value={range.min ?? ""}
-                                onChange={(e) =>
-                                  setDynamicRange(f.key, "min", e.target.value)
-                                }
-                                className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-xs"
-                              />
-                              <input
-                                type="number"
-                                placeholder="Maks"
-                                value={range.max ?? ""}
-                                onChange={(e) =>
-                                  setDynamicRange(f.key, "max", e.target.value)
-                                }
-                                className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-xs"
-                              />
-                            </div>
+                            <RangeSlider
+                              minBound={bounds.min}
+                              maxBound={bounds.max}
+                              step={f.field_type === "number" ? 1 : 1}
+                              valueMin={curMin}
+                              valueMax={curMax}
+                              onChange={(mn, mx) =>
+                                setDynamicRangePair(f.key, mn, mx)
+                              }
+                            />
                           </div>
                         );
                       }

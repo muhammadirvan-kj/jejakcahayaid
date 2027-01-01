@@ -23,6 +23,14 @@ const updateFieldSchema = z
     group_label: z.string().trim().min(1).optional(),
     applies_to: z.array(z.string()).min(1).optional(),
     is_required: z.boolean().optional(),
+    options: z
+      .union([
+        z.array(z.union([z.string(), z.object({ value: z.string(), label: z.string() })])),
+        z.string(),
+        z.null(),
+      ])
+      .optional(),
+    validation: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .refine(
     (d) =>
@@ -32,7 +40,9 @@ const updateFieldSchema = z
       d.field_type !== undefined ||
       d.group_label !== undefined ||
       d.applies_to !== undefined ||
-      d.is_required !== undefined,
+      d.is_required !== undefined ||
+      d.options !== undefined ||
+      d.validation !== undefined,
     { message: "Tidak ada perubahan." }
   );
 
@@ -47,6 +57,18 @@ export async function PATCH(
     const body = await req.json();
     const parsed = updateFieldSchema.parse(body);
 
+    const parsedOptions =
+      parsed.options === undefined
+        ? undefined
+        : parsed.options === null
+          ? null
+          : Array.isArray(parsed.options)
+            ? parsed.options
+            : String(parsed.options)
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+
     const updated = await updateFieldDefinition(id, {
       isActive: parsed.is_active,
       label: parsed.label,
@@ -55,6 +77,8 @@ export async function PATCH(
       groupLabel: parsed.group_label,
       appliesTo: parsed.applies_to,
       isRequired: parsed.is_required,
+      options: parsedOptions,
+      validation: parsed.validation,
     });
     if (!updated) {
       return apiError("NOT_FOUND", "Field tidak ditemukan.", 404);

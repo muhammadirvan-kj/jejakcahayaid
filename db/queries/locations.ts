@@ -86,6 +86,26 @@ export async function listLocations(input: ListLocationsParams) {
             )`
           );
         }
+      } else if (Array.isArray(val)) {
+        const cleaned = val
+          .map((v) => String(v).trim())
+          .filter(Boolean);
+        if (cleaned.length === 0) continue;
+        params.push(key);
+        const keyIdx = params.length;
+        params.push(cleaned);
+        const arrIdx = params.length;
+        where.push(
+          `EXISTS (
+            SELECT 1 FROM location_field_values lfv
+            JOIN field_definitions fd ON fd.id = lfv.field_id
+            WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+              AND (
+                lfv.value_text = ANY($${arrIdx}::text[])
+                OR (lfv.value_json IS NOT NULL AND lfv.value_json ?| $${arrIdx}::text[])
+              )
+          )`
+        );
       } else if (val && typeof val === "object") {
         const hasMin = typeof val.min === "number" && Number.isFinite(val.min);
         const hasMax = typeof val.max === "number" && Number.isFinite(val.max);
