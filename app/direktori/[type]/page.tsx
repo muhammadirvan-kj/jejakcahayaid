@@ -49,7 +49,12 @@ interface LocationRow {
   status: string;
   lat: string | null;
   lng: string | null;
+  phone?: string | null;
   is_marked?: boolean;
+  level_masjid?: string | null;
+  skor_ipmi_total?: number | null;
+  nama_kontak_dkm?: string | null;
+  nomor_kontak_dkm?: string | null;
 }
 
 interface RegionOpt {
@@ -903,7 +908,11 @@ export default function DirektoriTypePage() {
                     <th className="px-4 py-3">Provinsi</th>
                     <th className="px-4 py-3">Kab / Kota</th>
                     <th className="px-4 py-3">Kecamatan / Desa</th>
-                    <th className="px-4 py-3">Status</th>
+                    {type === "mosque" && (
+                      <th className="px-4 py-3">Kontak DKM</th>
+                    )}
+                    <th className="px-4 py-3">Marking &amp; Level</th>
+                    <th className="px-4 py-3">Verifikasi</th>
                     <th className="px-4 py-3">Koordinat</th>
                     <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
@@ -912,7 +921,7 @@ export default function DirektoriTypePage() {
                   {loading && (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={type === "mosque" ? 10 : 9}
                         className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
                       >
                         Memuat data {meta.plural.toLowerCase()}...
@@ -922,7 +931,7 @@ export default function DirektoriTypePage() {
                   {!loading && rows.length === 0 && (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={type === "mosque" ? 10 : 9}
                         className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
                       >
                         {activeChips.length > 0 ? (
@@ -982,6 +991,49 @@ export default function DirektoriTypePage() {
                             ) : (
                               r.kec_name ?? r.region_name ?? r.region_code
                             )}
+                          </td>
+                          {type === "mosque" && (
+                            <td className="px-4 py-3 text-xs">
+                              {r.nama_kontak_dkm || r.nomor_kontak_dkm || r.phone ? (
+                                <div className="space-y-0.5">
+                                  {r.nama_kontak_dkm && (
+                                    <div className="font-medium text-[var(--text-main)]">
+                                      {r.nama_kontak_dkm}
+                                    </div>
+                                  )}
+                                  {(r.nomor_kontak_dkm || r.phone) && (
+                                    <div className="text-[11px] text-[var(--text-muted)]">
+                                      {r.nomor_kontak_dkm || r.phone}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[var(--text-dim)]">—</span>
+                              )}
+                            </td>
+                          )}
+                          <td className="px-4 py-3">
+                            <div className="flex flex-col items-start gap-1">
+                              {r.is_marked ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-indigo-600 dark:text-indigo-300">
+                                  <CheckCircle2 className="h-2.5 w-2.5" />
+                                  Termarking
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-500">
+                                  <CircleDashed className="h-2.5 w-2.5" />
+                                  Belum
+                                </span>
+                              )}
+                              {type === "mosque" && (r.level_masjid || r.skor_ipmi_total != null) && (
+                                <span className="text-[11px] text-[var(--text-muted)]">
+                                  {r.level_masjid || "Belum pilih level"}
+                                  {r.skor_ipmi_total != null
+                                    ? ` · IPMI ${Number(r.skor_ipmi_total).toLocaleString("id-ID", { maximumFractionDigits: 1 })}`
+                                    : ""}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3">
                             <span

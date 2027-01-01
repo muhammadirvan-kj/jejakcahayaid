@@ -214,8 +214,12 @@ export async function listLocations(input: ListLocationsParams) {
               rc.name AS kec_name,
               l.type, l.name,
               l.address, l.lat, l.lng, l.geo_precision, l.status, l.source,
-              l.has_photo, l.created_at,
-              (${MARKED_SQL_EXPR}) AS is_marked
+              l.phone, l.has_photo, l.created_at,
+              (${MARKED_SQL_EXPR}) AS is_marked,
+              (SELECT lfv.value_text FROM location_field_values lfv JOIN field_definitions fd ON fd.id = lfv.field_id WHERE lfv.location_id = l.id AND fd.key = 'level_masjid' LIMIT 1) AS level_masjid,
+              (SELECT lfv.value_number::float8 FROM location_field_values lfv JOIN field_definitions fd ON fd.id = lfv.field_id WHERE lfv.location_id = l.id AND fd.key = 'skor_ipmi_total' LIMIT 1) AS skor_ipmi_total,
+              (SELECT lfv.value_text FROM location_field_values lfv JOIN field_definitions fd ON fd.id = lfv.field_id WHERE lfv.location_id = l.id AND fd.key = 'nama_kontak_dkm' LIMIT 1) AS nama_kontak_dkm,
+              (SELECT lfv.value_text FROM location_field_values lfv JOIN field_definitions fd ON fd.id = lfv.field_id WHERE lfv.location_id = l.id AND fd.key = 'nomor_kontak_dkm' LIMIT 1) AS nomor_kontak_dkm
        FROM locations l
        LEFT JOIN regions r ON r.code = l.region_code
        LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
