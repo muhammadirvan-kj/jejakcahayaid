@@ -24,6 +24,8 @@ import {
   Sun,
   Moon,
   ShieldCheck,
+  Settings,
+  UserCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -76,7 +78,9 @@ const NAV_GROUPS = [
     title: "Pengaturan",
     items: [
       { href: "/pengaturan/field-dinamis", label: "Field Dinamis", icon: SlidersHorizontal },
+      { href: "/pengaturan/sistem", label: "Konfigurasi Sistem", icon: Settings },
       { href: "/pengguna", label: "Akun Workspace", icon: Users },
+      { href: "/profil", label: "Profil Saya", icon: UserCircle },
     ],
   },
 ];
@@ -103,7 +107,7 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
   if (pathname === "/direktori/mosque") {
     return {
       title: "Direktori Masjid",
-      subtitle: "Daftar masjid dari tabel utama locations dengan pencarian & filter status",
+      subtitle: "Data masjid utama (locations) & tab data staging SIMAS Kemenag",
     };
   }
   if (pathname.startsWith("/direktori/")) {
@@ -140,6 +144,18 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
     return {
       title: "Field Dinamis & IPMI",
       subtitle: "Kelola field kustom per segmen tanpa ALTER TABLE",
+    };
+  }
+  if (pathname === "/pengaturan/sistem") {
+    return {
+      title: "Konfigurasi Sistem",
+      subtitle: "Status database, proteksi internal noindex, dan pengaturan platform",
+    };
+  }
+  if (pathname === "/profil") {
+    return {
+      title: "Profil Saya",
+      subtitle: "Informasi akun, peran RBAC, dan cakupan wilayah aktif",
     };
   }
   if (pathname === "/okr") {

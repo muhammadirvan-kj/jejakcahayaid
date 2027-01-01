@@ -13,6 +13,7 @@ import {
   DataTablePagination,
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
+import SimasStagingTable from "@/components/direktori/SimasStagingTable";
 
 interface LocationRow {
   id: string;
@@ -38,6 +39,7 @@ export default function DirektoriTypePage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [activeTab, setActiveTab] = useState<"locations" | "simas">("locations");
 
   const [editRow, setEditRow] = useState<LocationRow | null>(null);
   const [editName, setEditName] = useState("");
@@ -122,7 +124,38 @@ export default function DirektoriTypePage() {
         </Link>
       </div>
 
-      {/* Search & Filter */}
+      {type === "mosque" && (
+        <div className="flex items-center gap-2 border-b border-[var(--border-color)] pb-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("locations")}
+            className={`rounded-[10px] px-4 py-2 text-sm font-semibold transition-colors ${
+              activeTab === "locations"
+                ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+            }`}
+          >
+            Data Masjid (Locations)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("simas")}
+            className={`rounded-[10px] px-4 py-2 text-sm font-semibold transition-colors ${
+              activeTab === "simas"
+                ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+            }`}
+          >
+            SIMAS Staging
+          </button>
+        </div>
+      )}
+
+      {type === "mosque" && activeTab === "simas" ? (
+        <SimasStagingTable />
+      ) : (
+        <>
+          {/* Search & Filter */}
       <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
         <DataTableSearch
           value={q}
@@ -317,6 +350,8 @@ export default function DirektoriTypePage() {
           onPageSizeChange={setPageSize}
         />
       </div>
+        </>
+      )}
     </div>
   );
 }
