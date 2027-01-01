@@ -28,6 +28,8 @@ import {
   UserCircle,
   PanelLeftClose,
   PanelLeftOpen,
+  UsersRound,
+  Briefcase,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +68,7 @@ const NAV_GROUPS = [
       { href: "/tugas/marking", label: "Tugas & Marking", icon: CheckSquare },
       { href: "/kontribusi/tambah", label: "Tambah Lokasi", icon: PlusCircle },
       { href: "/kontribusi/antrian", label: "Antrian Verifikasi", icon: CheckSquare },
+      { href: "/sdm", label: "Data SDM Wilayah", icon: UsersRound },
     ],
   },
   {
@@ -80,6 +83,7 @@ const NAV_GROUPS = [
     title: "Pengaturan",
     items: [
       { href: "/pengaturan/field-dinamis", label: "Field Dinamis", icon: SlidersHorizontal },
+      { href: "/pengaturan/jabatan-sdm", label: "Master Jabatan SDM", icon: Briefcase },
       { href: "/pengaturan/sistem", label: "Konfigurasi Sistem", icon: Settings },
       { href: "/pengguna", label: "Akun Workspace", icon: Users },
       { href: "/profil", label: "Profil Saya", icon: UserCircle },
@@ -170,6 +174,18 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
     return {
       title: "Akun Google Workspace",
       subtitle: "Seed admin provinsi, kab/kota (Jabar & Jatim), dan superadmin",
+    };
+  }
+  if (pathname === "/sdm") {
+    return {
+      title: "Data SDM Wilayah",
+      subtitle: "Pendataan SDM tingkat provinsi & kabupaten/kota by name, kontak, dan jabatan",
+    };
+  }
+  if (pathname === "/pengaturan/jabatan-sdm") {
+    return {
+      title: "Master Jabatan SDM",
+      subtitle: "Atur daftar jabatan SDM seragam oleh Superadmin",
     };
   }
   if (pathname.startsWith("/lokasi/")) {
