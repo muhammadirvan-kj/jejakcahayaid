@@ -248,7 +248,7 @@ CREATE INDEX idx_locations_geocoded         ON locations(type, status) WHERE lat
 
 **Aturan `region_code` & koordinat:**
 - Input kontributor/admin: `region_code` wajib level 4 dan `lat/lng` wajib (dalam wilayah Indonesia), `geo_precision='exact'`.
-- Import SIMAS: `region_code` level 4 bila desa/kelurahan berhasil diekstrak dari alamat (162.166 dari 320.293 baris, 50,6%), sisanya level 3 (kecamatan); `lat/lng` NULL + `geo_precision='unknown'` sampai di-geocode. Lokasi tanpa koordinat tidak ditampilkan di peta marker, tetapi tetap dihitung di statistik wilayah.
+- Import SIMAS: `region_code` level 4 bila desa/kelurahan berhasil diekstrak dari alamat (162.166 dari 320.293 baris, 50,6%), sisanya level 3 (kecamatan). Koordinat diambil gratis dari API detail SIMAS (lihat §11A; ADR-0014): `lat/lng` terisi + `geo_precision='exact'` bila koordinat lolos validasi (dalam batas Indonesia & bukan duplikat mencurigakan); duplikat/suspicious → `geo_precision='kecamatan'` dengan centroid kecamatan; tidak ada koordinat → `unknown` (tidak tampil sebagai marker sampai di-geocode).
 - Query statistik mengelompokkan berdasarkan `LEFT(l.region_code, 8)` (kode kecamatan) sehingga level 3 maupun 4 terhitung ke kecamatan yang sama.
 
 **Metadata khusus per tipe** (jenjang, akreditasi, sektor, skala usaha, omzet, kategori NGO, legalitas, dll) disimpan di `location_attributes` — lihat §6 — agar tabel `locations` tidak melebar.
@@ -441,10 +441,31 @@ Dataset awal masjid dari SIMAS (snapshot 30 Des 2026, 320.293 `card` unik — li
 ```sql
 CREATE TABLE simas_masjid (
     card              VARCHAR(40)  PRIMARY KEY,      -- nomor registrasi SIMAS (unik, 320.293)
+    card_new          VARCHAR(40),                   -- 'card_new' dari API detail
     name              VARCHAR(255) NOT NULL,
     typologi          VARCHAR(60)  NOT NULL,          -- 8 nilai SIMAS (lihat data-dictionary §2.7)
     address           TEXT,
     image_url         VARCHAR(500),
+    -- Koordinat dari API detail: GET /api/simas/wilayah/profil/masjid/{card}
+    lat               NUMERIC(10,7),
+    lng               NUMERIC(10,7),
+    coord_quality     VARCHAR(15)  NOT NULL DEFAULT 'missing'
+        CHECK (coord_quality IN ('ok','duplicate','out_of_bounds','missing')),
+    -- Atribut tambahan dari API detail
+    phone             VARCHAR(30),
+    email             VARCHAR(255),
+    website           VARCHAR(255),
+    tahun             SMALLINT,
+    pengurus          INTEGER,
+    imam              INTEGER,
+    khatib            INTEGER,
+    muazin            INTEGER,
+    remaja            INTEGER,
+    tanah_name        VARCHAR(80),
+    fasilitas         TEXT[],
+    kegiatan          TEXT[],
+    detail_fetched_at TIMESTAMPTZ,                   -- NULL = detail (termasuk koordinat) belum diambil
+    detail_error      TEXT,
     prov_code         VARCHAR(20)  NOT NULL REFERENCES regions(code),  -- level 1 hasil mapping
     kab_code          VARCHAR(20)  NOT NULL REFERENCES regions(code),  -- level 2
     kec_code          VARCHAR(20)  NOT NULL REFERENCES regions(code),  -- level 3
@@ -459,16 +480,19 @@ CREATE TABLE simas_masjid (
     updated_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_simas_kec    ON simas_masjid(kec_code);
-CREATE INDEX idx_simas_desa   ON simas_masjid(desa_code);
-CREATE INDEX idx_simas_status ON simas_masjid(promotion_status);
+CREATE INDEX idx_simas_kec         ON simas_masjid(kec_code);
+CREATE INDEX idx_simas_desa        ON simas_masjid(desa_code);
+CREATE INDEX idx_simas_status      ON simas_masjid(promotion_status);
+CREATE INDEX idx_simas_detail_todo ON simas_masjid(card) WHERE detail_fetched_at IS NULL;
 ```
+
+> **Pembaruan 1 Jan 2027 (ADR-0014):** koordinat & atribut tambahan ternyata tersedia **gratis** dari API detail SIMAS `GET https://simas.kemenag.go.id/api/simas/wilayah/profil/masjid/{card}` — `lat`, `lng`, `card_new`, `phone`, `email`, `web`, `tahun`, `pengurus`, `imam`, `khatib`, `muazin`, `remaja`, `tanah_name`, `fasilitas[]`, `kegiatan[]`. Sampel 216 kartu acak: 216/216 (100%) punya `lat`/`lng` valid. Kolom staging di atas menampung hasilnya; detail: `docs/masjid-simas.md` §3A.
 
 **Alur konsistensi data (penting):**
 1. `db/seed/regions` → 91.599 wilayah Kemendagri.
 2. `simas_masjid` di-upsert dengan `prov_code/kab_code/kec_code` hasil mapping nama SIMAS → kode Kemendagri (100% 6.206 nama kecamatan terpetakan; alias di `db/seed/data/simas-region-aliases.csv`).
-3. Promosi `simas_masjid` → `locations`: `type='mosque'`, `source='kemenag_import'`, `external_ref = card`, `region_code = COALESCE(desa_code, kec_code)`, `lat/lng = NULL`, `geo_precision='unknown'`, `status='pending'`, attributes `tipologi_simas` & `status_registrasi='simas'`. Dedup terhadap `external_ref`, `osm_id`, dan kandidat nama+jarak sebelum insert.
-4. Verifikasi/geocoding (kontributor/admin/OSM): koordinat diisi, `geo_precision='exact'`, desa di-upgrade ke level 4 bila diketahui, baru tampil di peta marker.
+3. Promosi `simas_masjid` → `locations`: `type='mosque'`, `source='kemenag_import'`, `external_ref = card`, `region_code = COALESCE(desa_code, kec_code)`, `status='pending'`, attributes `tipologi_simas` & `status_registrasi='simas'`. Koordinat: bila `coord_quality='ok'` → `lat/lng` dari detail API, `geo_precision='exact'`; bila `'duplicate'` → `geo_precision='kecamatan'` dengan centroid kecamatan (titik SIMAS dipakai hanya referensi/kandidat); bila `'missing'/'out_of_bounds'` → `lat/lng NULL`, `geo_precision='unknown'` (lalu fallback centroid kecamatan/geocoding). Dedup terhadap `external_ref`, `osm_id`, dan kandidat nama+jarak sebelum insert.
+4. Verifikasi/geocoding (kontributor/admin/OSM): koreksi koordinat bila perlu, `geo_precision='exact'`, desa di-upgrade ke level 4 bila diketahui, baru tampil di peta marker.
 5. Antrian verifikasi default **tidak** menampilkan `source='kemenag_import'` (320 ribu item akan membanjiri); verifikasi massal per kecamatan tersedia sebagai aksi khusus admin wilayah.
 
 ---
@@ -491,7 +515,7 @@ CREATE TABLE field_definitions (
     field_type      field_type   NOT NULL,
     is_required     BOOLEAN      NOT NULL DEFAULT FALSE,    -- wajib diisi
     is_active       BOOLEAN      NOT NULL DEFAULT TRUE,     -- tampil di form & dihitung kewajiban
-    applies_to      location_type[] NOT NULL DEFAULT ARRAY['mosque','school','pesantren','university','business','ngo']::location_type[],
+    applies_to      VARCHAR(20)[] NOT NULL DEFAULT ARRAY['mosque','school','pesantren','university','business','ngo']::VARCHAR(20)[],
     options         JSONB,        -- select/multiselect: [{ "value": "...", "label": "..." }]
     validation      JSONB,        -- { min, max, minLength, maxLength, pattern, maxFiles, allowedMime, maxSizeMb }
     group_label     VARCHAR(80),  -- pengelompokan tampilan (mis. 12 kelompok data brief pimpinan)
@@ -501,7 +525,11 @@ CREATE TABLE field_definitions (
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_field_options CHECK (field_type NOT IN ('select','multiselect') OR options IS NOT NULL),
-    CONSTRAINT chk_field_key CHECK (key ~ '^[a-z][a-z0-9_]{1,79}$')
+    CONSTRAINT chk_field_key CHECK (key ~ '^[a-z][a-z0-9_]{1,79}$'),
+    CONSTRAINT chk_field_applies_to CHECK (
+        cardinality(applies_to) > 0
+        AND applies_to <@ ARRAY['mosque','school','pesantren','university','business','ngo']::VARCHAR(20)[]
+    )
 );
 CREATE INDEX idx_field_defs_active ON field_definitions(is_active, sort_order);
 CREATE INDEX idx_field_defs_applies_to ON field_definitions USING GIN(applies_to);

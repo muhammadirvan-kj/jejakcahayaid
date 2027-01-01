@@ -36,7 +36,8 @@ CREATE TABLE field_definitions (
     field_type      field_type   NOT NULL,
     is_required     BOOLEAN      NOT NULL DEFAULT FALSE,    -- wajib diisi
     is_active       BOOLEAN      NOT NULL DEFAULT TRUE,     -- tampil di form & dihitung kewajiban
-    applies_to      location_type[] NOT NULL DEFAULT ARRAY['mosque','school','pesantren','university','business','ngo']::location_type[],
+    applies_to      VARCHAR(20)[] NOT NULL                   -- nilai valid = enum locations.type (6 tipe)
+                    DEFAULT ARRAY['mosque','school','pesantren','university','business','ngo']::VARCHAR(20)[],
                                                             -- default semua segmen
     options         JSONB,        -- select/multiselect: [{ "value": "mukim", "label": "Mukim" }, ...]
     validation      JSONB,        -- { min, max, minLength, maxLength, pattern, maxFiles, allowedMime, maxSizeMb }
@@ -49,7 +50,11 @@ CREATE TABLE field_definitions (
     CONSTRAINT chk_field_options CHECK (
         field_type NOT IN ('select','multiselect') OR options IS NOT NULL
     ),
-    CONSTRAINT chk_field_key CHECK (key ~ '^[a-z][a-z0-9_]{1,79}$')
+    CONSTRAINT chk_field_key CHECK (key ~ '^[a-z][a-z0-9_]{1,79}$'),
+    CONSTRAINT chk_field_applies_to CHECK (
+        cardinality(applies_to) > 0
+        AND applies_to <@ ARRAY['mosque','school','pesantren','university','business','ngo']::VARCHAR(20)[]
+    )
 );
 
 CREATE INDEX idx_field_defs_active ON field_definitions(is_active, sort_order);

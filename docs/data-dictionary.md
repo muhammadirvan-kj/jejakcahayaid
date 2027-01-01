@@ -105,8 +105,13 @@ Contoh `sub_ormas`: `LP Maarif`, `Aisyiyah`, `Lazismu`, `AMM`. Contoh `network_t
 |---------|-------|-----------|
 | `tipologi_simas` | `masjid_jami` \| `masjid_tempat_publik` \| `masjid_besar` \| `masjid_bersejarah` \| `masjid_agung` \| `masjid_raya` \| `masjid_nasional` \| `masjid_negara` | Mapping dari `typologi` SIMAS (lihat `docs/masjid-simas.md` §1) |
 | `sumber_data` | `simas` | Penanda asal data; nilai asli disimpan di `simas_masjid.typologi` |
+| `card_new` | teks | Nomor registrasi format baru dari API detail SIMAS (`card_new`) |
+| `tanah_simas` | teks | `tanah_name` SIMAS (mis. `Girik`, `Wakaf`) |
+| `fasilitas_simas` | teks (JSON array) | `fasilitas[]` API detail (mis. `["Sarana Ibadah","Tempat Wudhu",...]`) |
+| `kegiatan_simas` | teks (JSON array) | `kegiatan[]` API detail |
+| `jumlah_pengurus` / `jumlah_imam` / `jumlah_khatib` / `jumlah_muazin` / `jumlah_remaja` | integer | `pengurus` / `imam` / `khatib` / `muazin` / `remaja` API detail |
 
-`external_ref` untuk masjid SIMAS = `card` (nomor registrasi Kemenag, 320.293 nilai unik). `region_code` = `desa_code` bila terekstrak dari alamat (162.166 baris), selain itu `kec_code` (level 3). `lat/lng` NULL + `geo_precision='unknown'` sampai di-geocode.
+`external_ref` untuk masjid SIMAS = `card` (nomor registrasi Kemenag, 320.293 nilai unik). `region_code` = `desa_code` bila terekstrak dari alamat (162.166 baris), selain itu `kec_code` (level 3). Kolom inti `locations` juga diisi dari detail: `year_established` ← `tahun`, `phone`/`email`/`website` ← `phone`/`email`/`web`. Koordinat: `coord_quality='ok'` → `lat/lng` SIMAS + `geo_precision='exact'`; `'duplicate'` → centroid kecamatan + `geo_precision='kecamatan'`; `'missing'/'out_of_bounds'` → `unknown`/geocode. Detail: `docs/masjid-simas.md` §4A.
 
 ---
 
@@ -235,7 +240,7 @@ Semua tipe; `source='contributor'`, `status='pending'`, `created_by` = user yang
 | `activity_logs` | `user_id`, `action`, `entity_type`, `entity_id`, `ip_address`, `user_agent`, `payload` (JSONB) | Audit trail |
 | `notifications` | `user_id`, `type`, `title`, `body`, `link`, `is_read`, `related_entity_type`, `related_entity_id` | In-app notification |
 | `ai_bi_sessions` | `user_id`, `question`, `generated_sql`, `answer_text`, `answer_chart`, `execution_ms`, `is_cached`, `error_message` | Audit AI BI |
-| `simas_masjid` | `card` (PK), `name`, `typologi`, `address`, `image_url`, `prov_code`, `kab_code`, `kec_code`, `desa_code`, `provinsi_raw`, `kabupaten_raw`, `kecamatan_raw`, `promotion_status`, `location_id` | Staging dataset awal masjid SIMAS (320.293 baris); promosi ke `locations` per batch. Lihat `docs/masjid-simas.md` |
+| `simas_masjid` | `card` (PK), `card_new`, `name`, `typologi`, `address`, `image_url`, `lat`, `lng`, `coord_quality` (`ok\|duplicate\|out_of_bounds\|missing`), `phone`, `email`, `website`, `tahun`, `pengurus`, `imam`, `khatib`, `muazin`, `remaja`, `tanah_name`, `fasilitas TEXT[]`, `kegiatan TEXT[]`, `detail_fetched_at`, `detail_error`, `prov_code`, `kab_code`, `kec_code`, `desa_code`, `provinsi_raw`, `kabupaten_raw`, `kecamatan_raw`, `promotion_status`, `location_id` | Staging dataset awal masjid SIMAS (320.293 baris) + hasil API detail (koordinat & atribut, gratis; ADR-0014); promosi ke `locations` per batch. Lihat `docs/masjid-simas.md` §4A |
 | `field_definitions` | `key`, `label`, `description`, `field_type`, `is_required`, `is_active`, `applies_to`, `options`, `validation`, `group_label`, `sort_order` | Definisi field dinamis buatan admin pusat; key stabil, tipe tak bisa diubah bila sudah ada nilai |
 | `location_field_values` | `location_id`, `field_id`, `value_text`, `value_number`, `value_boolean`, `value_date`, `value_json` | Nilai field dinamis (EAV bertipe); PK `(location_id, field_id)` |
 | `okr_periods` | `year`, `quarter` (NULL = tahunan), `label`, `starts_on`, `ends_on`, `status` | Periode OKR; unik `(year, quarter)` |

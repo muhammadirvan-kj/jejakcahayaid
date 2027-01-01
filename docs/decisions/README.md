@@ -17,5 +17,6 @@ Catatan keputusan arsitektur Jejak Cahaya (SPSN). Format ringkas: status, kontek
 | [0011](0011-okr-kuartalan-tahunan-leaderboard.md) | OKR kuartalan/tahunan wilayah & kota, breakdown dinamis, leaderboard MV | Diterima |
 | [0012](0012-akun-workspace-seed-users.md) | Akun Google Workspace jadi seed `users` (110 akun), login tetap OTP | Diterima |
 | [0013](0013-brief-pimpinan-tidak-ubah-skema-inti.md) | Brief pimpinan diserap lewat field dinamis & OKR, tanpa tabel IPMI inti | Diterima |
+| [0014](0014-enrichment-simas-via-api-detail.md) | Koordinat & atribut masjid dari API detail SIMAS (gratis), staging diperluas, fallback geocoding | Diterima |
 
 > ADR baru dibuat saat keputusan arsitektur berubah atau muncul keputusan baru yang berdampak lintas modul. Jangan mengubah keputusan yang sudah berjalan — buat ADR baru yang menggantikan (supersedes).

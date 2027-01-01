@@ -6,6 +6,7 @@ Panduan visual & komponen produksi. Sumber acuan: prototype SPSN (`spsn_prototyp
 
 ## 1. Prinsip UI
 
+- **Satu-satunya acuan tampilan = prototype SPSN** (`spsn_prototype` di repo & https://spsn-prototype.vercel.app/). Tidak mencari sumber inspirasi desain lain; jangan mengganti gaya, token, atau pola layout. Fitur baru (field dinamis, OKR, leaderboard) **memperluas** bahasa desain prototype: pakai token warna/typografi/radius yang sama, komponen shadcn/ui yang sama (`Card`, `Table`, `Tabs`, `Badge`, `Dialog`, `Form`), pola header halaman + filter bar + tabel/kartu yang sama. Lihat §8.
 - **Mobile-first & responsif** — kontributor lapangan banyak memakai ponsel.
 - **Padat informasi, tetap lapang** — tabel & filter rapat namun mudah dipindai; kartu dengan radius 14px.
 - **Konsisten per tipe** — 6 tipe entitas memakai satu komponen generik dengan konfigurasi (`FieldConfig`), bukan 6 halaman berbeda.
@@ -185,3 +186,41 @@ Satu objek `ENTITY_CONFIG: Record<LocationType, {...}>` berisi: label tunggal/ja
 4. CSS Leaflet: impor di komponen peta atau `globals.css`; jangan pakai `<link>` unpkg; marker icon dibundel lokal (bukan URL unpkg).
 5. Ganti `RealMapView` (Leaflet langsung) → `MapView` client component dengan clustering; tambahkan tile switcher (OSM/Esri/OpenTopoMap) dan atribusi.
 6. Hapus role switcher & data mock; ganti dengan data API nyata.
+
+---
+
+## 8. Ekstensi Fitur Baru di Atas Bahasa Desain Prototype
+
+Prinsip: **tidak ada gaya/komponen baru di luar bahasa prototype**; fitur baru disusun dari primitif & pola yang sudah ada (`Card`, `Table`, `Tabs`, `Badge`, `Dialog`, `Form`, `RegionCascader`, `StatCard`, `ExportPanel`, `PageHeader`).
+
+### 8.1 Field Dinamis (`/pengaturan/field-dinamis`, form lokasi, rekap field)
+
+| Kebutuhan | Komponen | Mengikuti pola prototype |
+|-----------|----------|--------------------------|
+| Tabel definisi field (key, label, tipe, wajib, grup, urutan, aktif) | `FieldDefinitionTable` (TanStack Table server-driven) + `Badge` tipe/wajib | Tab Direktori / tabel `/pengguna/daftar` |
+| Form buat/ubah definisi | `FieldDefinitionDialog` (Dialog + RHF + zod), opsi pilihan pakai `dnd-kit` sortable | `UserTable` + `VerifyDialog` |
+| Render field di form lokasi | `DynamicFieldRenderer` menggantikan `DynamicAttributeFields` (field EAV inti tetap ada sebagai bagian grup "Data Inti" per tipe) | Layout split `LocationForm`: form kiri, peta kanan; input memakai `Input`/`Select`/`Checkbox`/`RadioGroup`, unggah file memakai `PhotoUploader` (presigned R2, maks 5) |
+| Rekap & statistik | `FieldStatsPanel`: `StatCard` (SUM/AVG/COUNT) + `TypeDistributionChart`/`RegionComparisonChart` + `ExportPanel` | Tab Statistik di Direktori & halaman Analitik |
+
+- Warna & badge status field: opsional = `Badge` outline/netral, wajib = aksen hijau (`#10B981`) seperti badge status terverifikasi; nonaktif = abu-abu.
+- Form dinamis tetap satu kolom di mobile, dua kolom ≥1024px seperti form kontribusi prototype.
+
+### 8.2 OKR & Leaderboard (`/okr`, `/okr/kelola`, `/okr/progress`, `/okr/leaderboard`)
+
+| Halaman | Susunan | Mengikuti pola prototype |
+|---------|---------|--------------------------|
+| `/okr` | `PageHeader` + `StatCard` (skor wilayah, progress kuartal, KR on-track) + `RegionComparisonChart` (skor KR) | Dashboard Agregat / Deep-Dive KPI |
+| `/okr/kelola` | `Tabs` (Periode · Objective & KR · Breakdown Kuartalan) + tabel + `Dialog` form; breakdown berupa 4 input target Q1–Q4 dengan ringkasan total vs target tahunan | Tab Direktori + form pengguna |
+| `/okr/progress` | Tabel KR wilayah sendiri (bobot, target, capaian, progress bar, status badge) + `Dialog` isi capaian (angka, catatan, bukti URL) | Antrian Verifikasi (`VerificationDetail` + `VerifyDialog`) |
+| `/okr/leaderboard` | `Tabs` **Wilayah (Provinsi)** \| **Kota/Kabupaten** + filter `RegionCascader` 1 level (provinsi) + periode (Select kuartal/tahunan) + tabel peringkat dengan medali/angka, skor, progress bar, `refreshedAt` + tombol "Segarkan" (admin pusat) | Tab Korelasi/Afiliasi di Direktori; tabel + pagination yang sama |
+
+- Warna status OKR memakai palet status prototype: `achieved` = hijau (`#10B981`), `on_track` = hijau muda/teal, `at_risk` = amber, `off_track` = merah, `not_started` = abu-abu.
+- Ikon: `Target`, `Trophy`, `TrendingUp`, `TrendingDown`, `ClipboardList` (lucide-react) — setara ikon menu prototype.
+- Menu sidebar grup baru **"OKR"** (ikon `Target`) untuk role admin wilayah+; sub-menu: Ringkasan, Isi Progress, Leaderboard, Kelola (khusus pusat) — gaya item sama dengan grup Analitik.
+- Grafik memakai Recharts dengan palet & ukuran font yang sama seperti `TypeDistributionChart`/`RegionComparisonChart`.
+
+### 8.3 Checklist sebelum menambah halaman baru
+- [ ] Token warna/font/radius dari §2, tanpa warna hex baru di luar palet status.
+- [ ] `PageHeader` + `Topbar` title terdaftar di `MENU_TITLES`.
+- [ ] Komponen dari §3.1; tidak menambah library UI/ikon lain.
+- [ ] State loading (`Skeleton`), kosong, error, dan responsif ≤900px/≤640px mengikuti §5–§6.

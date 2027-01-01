@@ -39,6 +39,7 @@ Platform internal pemetaan aset kultural umat di Indonesia (masjid, sekolah, pes
 | `db/seed/data/simas-region-aliases.csv` | Alias ejaan wilayah SIMAS → kode Kemendagri |
 | [`db/seed/data/workspace-accounts.csv`](db/seed/data/README.md) | 110 akun Google Workspace (38 provinsi, 65 kab/kota Jabar+Jatim, 7 superadmin) → seed `users` |
 | `scripts/regions/build-dataset.mjs` | Generator deterministik dataset wilayah |
+| [`db/schema.sql`](db/schema.sql) | DDL PostgreSQL lengkap (semua tabel, enum, index, trigger, MV) sebagai referensi skema |
 
 Aturan kontribusi kode ada di [`AGENTS.md`](AGENTS.md).
 
