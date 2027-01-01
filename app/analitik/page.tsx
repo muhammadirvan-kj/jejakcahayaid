@@ -1,85 +1,61 @@
-import { BarChart3 } from "lucide-react";
 import { query } from "@/lib/db";
-import { formatNumber } from "@/lib/utils";
+import AnalitikCharts from "@/components/charts/AnalitikCharts";
 
 export const dynamic = "force-dynamic";
 
 export default async function AnalitikPage() {
-  let typologi: { typologi: string; total: number }[] = [];
-  let coords: { coord_quality: string; total: number }[] = [];
+  let topProvinces: { name: string; total: number; coord_ok: number }[] = [];
+  let typologi: { name: string; total: number }[] = [];
+  let coords: { name: string; value: number }[] = [];
+  let levels: { name: string; total: number }[] = [];
 
   try {
-    const [tRes, cRes] = await Promise.all([
-      query<{ typologi: string; total: number }>(
-        `SELECT typologi, count(*)::int AS total FROM simas_masjid GROUP BY typologi ORDER BY total DESC`
-      ),
-      query<{ coord_quality: string; total: number }>(
-        `SELECT coord_quality, count(*)::int AS total FROM simas_masjid GROUP BY coord_quality ORDER BY total DESC`
-      ),
+    const [pRes, tRes, cRes, lRes] = await Promise.all([
+      query<{ name: string; total: number; coord_ok: number }>(`
+        SELECT COALESCE(r.name, s.provinsi_raw, 'Lainnya') AS name,
+               count(*)::int AS total,
+               count(*) FILTER (WHERE s.coord_quality = 'ok')::int AS coord_ok
+        FROM simas_masjid s
+        LEFT JOIN regions r ON r.code = s.prov_code AND r.level = 1
+        GROUP BY 1
+        ORDER BY total DESC
+        LIMIT 10
+      `),
+      query<{ name: string; total: number }>(`
+        SELECT COALESCE(typologi, 'Lainnya') AS name, count(*)::int AS total
+        FROM simas_masjid
+        GROUP BY 1
+        ORDER BY total DESC
+      `),
+      query<{ name: string; value: number }>(`
+        SELECT UPPER(coord_quality) AS name, count(*)::int AS value
+        FROM simas_masjid
+        GROUP BY 1
+        ORDER BY value DESC
+      `),
+      query<{ name: string; total: number }>(`
+        SELECT lfv.value_text AS name, count(*)::int AS total
+        FROM location_field_values lfv
+        JOIN field_definitions fd ON fd.id = lfv.field_id
+        WHERE fd.key = 'level_masjid' AND lfv.value_text IS NOT NULL
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `),
     ]);
+    topProvinces = pRes.rows;
     typologi = tRes.rows;
     coords = cRes.rows;
+    levels = lRes.rows;
   } catch (err) {
     console.error("Analitik error:", err);
   }
 
-  const maxT = Math.max(1, ...typologi.map((r) => r.total));
-  const totalAll = coords.reduce((a, b) => a + b.total, 0) || 1;
-
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <section className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-5">
-        <div className="mb-4 flex items-center gap-2">
-          <BarChart3 className="h-5 w-5 text-emerald-400" />
-          <h2 className="text-lg font-bold">Distribusi Tipologi Masjid</h2>
-        </div>
-        <div className="space-y-3">
-          {typologi.map((t) => {
-            const pct = Math.max(2, (t.total / maxT) * 100);
-            return (
-              <div key={t.typologi} className="space-y-1">
-                <div className="flex justify-between text-sm">
-                  <span className="text-[var(--text-main)]">{t.typologi}</span>
-                  <span className="font-semibold text-[var(--heading-text)]">
-                    {formatNumber(t.total)}
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-card-subtle)]">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-[#34D399]"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-5">
-        <h2 className="mb-4 text-lg font-bold">Kualitas Koordinat SIMAS</h2>
-        <div className="space-y-3">
-          {coords.map((c) => {
-            const pct = ((c.total / totalAll) * 100).toFixed(1);
-            return (
-              <div
-                key={c.coord_quality}
-                className="flex items-center justify-between rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] px-4 py-3"
-              >
-                <span className="text-sm font-semibold uppercase text-[var(--text-main)]">
-                  {c.coord_quality}
-                </span>
-                <div className="text-right">
-                  <div className="font-bold text-[var(--heading-text)]">
-                    {formatNumber(c.total)}
-                  </div>
-                  <div className="text-xs text-[var(--text-muted)]">{pct}%</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    </div>
+    <AnalitikCharts
+      topProvinces={topProvinces}
+      typologi={typologi}
+      coords={coords}
+      levels={levels}
+    />
   );
 }
