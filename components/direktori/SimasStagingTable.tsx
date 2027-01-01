@@ -9,6 +9,7 @@ import {
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { useRegionScope } from "@/lib/useRegionScope";
 
 interface SimasRow {
   card: string;
@@ -31,6 +32,7 @@ interface RegionOption {
 }
 
 export default function SimasStagingTable() {
+  const scope = useRegionScope();
   const [rows, setRows] = useState<SimasRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -57,6 +59,24 @@ export default function SimasStagingTable() {
       .then((j) => setProvs(j.data ?? []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (scope.loading) return;
+    if (scope.isProvAdmin && scope.provCode) {
+      setProvCode(scope.provCode);
+      fetch(`/api/regions?parent=${encodeURIComponent(scope.provCode)}`)
+        .then((r) => r.json())
+        .then((j) => setKabs(j.data ?? []))
+        .catch(() => {});
+    } else if (scope.isKabAdmin && scope.provCode && scope.kabCode) {
+      setProvCode(scope.provCode);
+      setKabCode(scope.kabCode);
+      fetch(`/api/regions?parent=${encodeURIComponent(scope.kabCode)}`)
+        .then((r) => r.json())
+        .then((j) => setKecs(j.data ?? []))
+        .catch(() => {});
+    }
+  }, [scope.loading, scope.isProvAdmin, scope.isKabAdmin, scope.provCode, scope.kabCode]);
 
   const handleProvChange = (code: string) => {
     setProvCode(code);
@@ -115,6 +135,13 @@ export default function SimasStagingTable() {
     <div className="space-y-4">
       {/* Search & Multi-filter */}
       <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
+        {scope.scopeBadge && (
+          <div className="w-full">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-500">
+              Wilayah Terkunci: {scope.scopeBadge}
+            </span>
+          </div>
+        )}
         <DataTableSearch
           value={q}
           onChange={(v) => {
@@ -123,27 +150,31 @@ export default function SimasStagingTable() {
           }}
           placeholder="Cari nama masjid atau nomor SIMAS..."
         />
-        <SearchableSelect
-          value={provCode}
-          onChange={handleProvChange}
-          options={[
-            { value: "", label: "Semua Provinsi" },
-            ...provs.map((p) => ({ value: p.code, label: p.name })),
-          ]}
-          placeholder="Semua Provinsi"
-          className="w-48"
-        />
-        <SearchableSelect
-          value={kabCode}
-          onChange={handleKabChange}
-          disabled={!provCode}
-          options={[
-            { value: "", label: "Semua Kab/Kota" },
-            ...kabs.map((k) => ({ value: k.code, label: k.name })),
-          ]}
-          placeholder="Semua Kab/Kota"
-          className="w-48"
-        />
+        {!scope.isProvAdmin && !scope.isKabAdmin && (
+          <SearchableSelect
+            value={provCode}
+            onChange={handleProvChange}
+            options={[
+              { value: "", label: "Semua Provinsi" },
+              ...provs.map((p) => ({ value: p.code, label: p.name })),
+            ]}
+            placeholder="Semua Provinsi"
+            className="w-48"
+          />
+        )}
+        {!scope.isKabAdmin && (
+          <SearchableSelect
+            value={kabCode}
+            onChange={handleKabChange}
+            disabled={!provCode}
+            options={[
+              { value: "", label: "Semua Kab/Kota" },
+              ...kabs.map((k) => ({ value: k.code, label: k.name })),
+            ]}
+            placeholder="Semua Kab/Kota"
+            className="w-48"
+          />
+        )}
         <SearchableSelect
           value={kecCode}
           onChange={(v) => {

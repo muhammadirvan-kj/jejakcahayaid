@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MapPin, ArrowRight } from "lucide-react";
 import { getLocationPrecisionSummary } from "@/db/queries/stats";
+import { getSessionUser } from "@/lib/auth";
+import { resolveScopedRegionFilter } from "@/lib/permissions";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import MapWrapper from "@/components/map/MapWrapper";
 
@@ -16,9 +18,14 @@ export default async function PetaTypePage({
   const meta = ENTITY_CONFIG[type as LocationType];
   if (!meta) notFound();
 
+  const user = await getSessionUser();
+  const regionScope = user
+    ? resolveScopedRegionFilter(user, undefined)
+    : undefined;
+
   let summary = { total: 0, exact: 0, kecamatan: 0, unknown: 0 };
   try {
-    summary = await getLocationPrecisionSummary(type);
+    summary = await getLocationPrecisionSummary(type, regionScope);
   } catch (err) {
     console.error("Peta type error:", err);
   }

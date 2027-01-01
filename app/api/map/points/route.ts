@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { resolveScopedRegionFilter } from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
 import { listMapPoints } from "@/db/queries/locations";
 
@@ -57,7 +58,7 @@ function parseDynamicFilters(
 
 export async function GET(req: NextRequest) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const sp = req.nextUrl.searchParams;
     const parsed = mapPointsQuerySchema.parse({
       type: sp.get("type") || "mosque",
@@ -68,7 +69,8 @@ export async function GET(req: NextRequest) {
       df: sp.get("df") ?? undefined,
     });
 
-    const effectiveRegion = parsed.region || parsed.prov || undefined;
+    const requestedRegion = parsed.region || parsed.prov || undefined;
+    const effectiveRegion = resolveScopedRegionFilter(user, requestedRegion);
     const dynamicFilters = parseDynamicFilters(parsed.df);
 
     const { rows, summary } = await listMapPoints({

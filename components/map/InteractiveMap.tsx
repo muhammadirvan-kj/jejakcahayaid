@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { formatNumber, resolveImageUrl } from "@/lib/utils";
+import { useRegionScope } from "@/lib/useRegionScope";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
@@ -137,10 +138,21 @@ export default function InteractiveMap({
   const [kecCode, setKecCode] = useState("");
   const [desaCode, setDesaCode] = useState("");
 
+  const scope = useRegionScope();
   const [provs, setProvs] = useState<RegionOpt[]>([]);
   const [kabs, setKabs] = useState<RegionOpt[]>([]);
   const [kecs, setKecs] = useState<RegionOpt[]>([]);
   const [desas, setDesas] = useState<RegionOpt[]>([]);
+
+  useEffect(() => {
+    if (scope.loading) return;
+    if (scope.isProvAdmin && scope.provCode) {
+      setProvCode(scope.provCode);
+    } else if (scope.isKabAdmin && scope.provCode && scope.kabCode) {
+      setProvCode(scope.provCode);
+      setKabCode(scope.kabCode);
+    }
+  }, [scope.loading, scope.isProvAdmin, scope.isKabAdmin, scope.provCode, scope.kabCode]);
 
   const [fieldDefs, setFieldDefs] = useState<FieldDef[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -494,35 +506,53 @@ export default function InteractiveMap({
         </div>
 
         {/* Region Cascade */}
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <SearchableSelect
-            value={provCode}
-            onChange={(v) => {
-              setProvCode(v);
-              setKabCode("");
-              setKecCode("");
-              setDesaCode("");
-            }}
-            options={[
-              { value: "", label: "Semua Provinsi" },
-              ...provs.map((p) => ({ value: p.code, label: p.name })),
-            ]}
-            placeholder="Semua Provinsi"
-          />
-          <SearchableSelect
-            value={kabCode}
-            onChange={(v) => {
-              setKabCode(v);
-              setKecCode("");
-              setDesaCode("");
-            }}
-            options={[
-              { value: "", label: "Semua Kab/Kota" },
-              ...kabs.map((k) => ({ value: k.code, label: k.name })),
-            ]}
-            placeholder={provCode ? "Semua Kab/Kota" : "Pilih Provinsi dulu"}
-            disabled={!provCode}
-          />
+        {scope.scopeBadge && (
+          <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-500">
+            <MapPin className="h-3.5 w-3.5" />
+            Wilayah Terkunci: {scope.scopeBadge}
+          </div>
+        )}
+        <div
+          className={`grid gap-2.5 sm:grid-cols-2 ${
+            scope.isKabAdmin
+              ? "lg:grid-cols-2"
+              : scope.isProvAdmin
+                ? "lg:grid-cols-3"
+                : "lg:grid-cols-4"
+          }`}
+        >
+          {!scope.isProvAdmin && !scope.isKabAdmin && (
+            <SearchableSelect
+              value={provCode}
+              onChange={(v) => {
+                setProvCode(v);
+                setKabCode("");
+                setKecCode("");
+                setDesaCode("");
+              }}
+              options={[
+                { value: "", label: "Semua Provinsi" },
+                ...provs.map((p) => ({ value: p.code, label: p.name })),
+              ]}
+              placeholder="Semua Provinsi"
+            />
+          )}
+          {!scope.isKabAdmin && (
+            <SearchableSelect
+              value={kabCode}
+              onChange={(v) => {
+                setKabCode(v);
+                setKecCode("");
+                setDesaCode("");
+              }}
+              options={[
+                { value: "", label: "Semua Kab/Kota" },
+                ...kabs.map((k) => ({ value: k.code, label: k.name })),
+              ]}
+              placeholder={provCode ? "Semua Kab/Kota" : "Pilih Provinsi dulu"}
+              disabled={!provCode}
+            />
+          )}
           <SearchableSelect
             value={kecCode}
             onChange={(v) => {

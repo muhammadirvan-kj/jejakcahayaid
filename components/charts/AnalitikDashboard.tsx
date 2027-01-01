@@ -29,6 +29,7 @@ import {
 import { formatNumber } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
+import { useRegionScope } from "@/lib/useRegionScope";
 
 interface RegionOpt {
   code: string;
@@ -112,6 +113,7 @@ export function AnalitikDashboard({
 }: {
   initialData: AnalyticsPayload;
 }) {
+  const scope = useRegionScope();
   const [data, setData] = useState<AnalyticsPayload>(initialData);
   const [loading, setLoading] = useState(false);
 
@@ -122,6 +124,16 @@ export function AnalitikDashboard({
   const [prov, setProv] = useState("");
   const [kab, setKab] = useState("");
   const [kec, setKec] = useState("");
+
+  useEffect(() => {
+    if (scope.loading) return;
+    if (scope.isProvAdmin && scope.provCode) {
+      setProv(scope.provCode);
+    } else if (scope.isKabAdmin && scope.provCode && scope.kabCode) {
+      setProv(scope.provCode);
+      setKab(scope.kabCode);
+    }
+  }, [scope.loading, scope.isProvAdmin, scope.isKabAdmin, scope.provCode, scope.kabCode]);
   const [level, setLevel] = useState("");
   const [ipmiMin, setIpmiMin] = useState<number | undefined>(undefined);
   const [ipmiMax, setIpmiMax] = useState<number | undefined>(undefined);
@@ -366,34 +378,51 @@ export function AnalitikDashboard({
         </div>
 
         {/* Baris 2: Region Cascade + Rentang Skor IPMI */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <SearchableSelect
-            value={prov}
-            onChange={(v) => {
-              setProv(v);
-              setKab("");
-              setKec("");
-            }}
-            options={[
-              { value: "", label: "Semua Provinsi (Nasional)" },
-              ...provOpts.map((p) => ({ value: p.code, label: p.name })),
-            ]}
-            placeholder="Pilih Provinsi"
-          />
+        {scope.scopeBadge && (
+          <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-500">
+            Wilayah Terkunci: {scope.scopeBadge}
+          </div>
+        )}
+        <div
+          className={`grid gap-3 sm:grid-cols-2 ${
+            scope.isKabAdmin
+              ? "lg:grid-cols-2"
+              : scope.isProvAdmin
+                ? "lg:grid-cols-3"
+                : "lg:grid-cols-4"
+          }`}
+        >
+          {!scope.isProvAdmin && !scope.isKabAdmin && (
+            <SearchableSelect
+              value={prov}
+              onChange={(v) => {
+                setProv(v);
+                setKab("");
+                setKec("");
+              }}
+              options={[
+                { value: "", label: "Semua Provinsi (Nasional)" },
+                ...provOpts.map((p) => ({ value: p.code, label: p.name })),
+              ]}
+              placeholder="Pilih Provinsi"
+            />
+          )}
 
-          <SearchableSelect
-            value={kab}
-            onChange={(v) => {
-              setKab(v);
-              setKec("");
-            }}
-            disabled={!prov}
-            options={[
-              { value: "", label: prov ? "Semua Kab/Kota" : "Pilih Provinsi dulu" },
-              ...kabOpts.map((k) => ({ value: k.code, label: k.name })),
-            ]}
-            placeholder="Pilih Kab/Kota"
-          />
+          {!scope.isKabAdmin && (
+            <SearchableSelect
+              value={kab}
+              onChange={(v) => {
+                setKab(v);
+                setKec("");
+              }}
+              disabled={!prov}
+              options={[
+                { value: "", label: prov ? "Semua Kab/Kota" : "Pilih Provinsi dulu" },
+                ...kabOpts.map((k) => ({ value: k.code, label: k.name })),
+              ]}
+              placeholder="Pilih Kab/Kota"
+            />
+          )}
 
           <SearchableSelect
             value={kec}

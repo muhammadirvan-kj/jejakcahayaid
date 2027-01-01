@@ -10,6 +10,8 @@ import {
   Globe2,
 } from "lucide-react";
 import { getOverviewStats } from "@/db/queries/stats";
+import { getSessionUser } from "@/lib/auth";
+import { resolveScopedRegionFilter } from "@/lib/permissions";
 import { formatNumber } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -33,8 +35,13 @@ export default async function DashboardPage() {
     enriched: number;
   }[] = [];
 
+  const user = await getSessionUser();
+  const regionScope = user
+    ? resolveScopedRegionFilter(user, undefined)
+    : undefined;
+
   try {
-    const overview = await getOverviewStats();
+    const overview = await getOverviewStats(regionScope);
     stats = overview.stats;
     topProvinces = overview.topProvinces;
   } catch (err) {

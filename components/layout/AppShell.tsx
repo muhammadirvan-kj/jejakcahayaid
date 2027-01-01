@@ -259,6 +259,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     email: string;
     role: string;
     region_code: string | null;
+    region_name?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -386,6 +387,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="truncate text-[10px] text-slate-400">
                 {authUser?.email || "Sesi Aktif"}
               </div>
+              {authUser?.region_name && (
+                <div className="mt-0.5 truncate text-[10px] font-semibold text-emerald-400">
+                  {formatRoleLabel(authUser.role)} · {authUser.region_name}
+                </div>
+              )}
             </div>
           </div>
           <button
@@ -447,8 +453,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Moon className="h-4 w-4" />
               )}
             </button>
-            <span className="hidden rounded-full border border-indigo-500/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-indigo-300 sm:inline-flex">
+            <span className="inline-flex max-w-[260px] truncate rounded-full border border-indigo-500/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-indigo-500 dark:text-indigo-300">
               {formatRoleLabel(authUser?.role)}
+              {authUser?.region_name ? ` · ${authUser.region_name}` : ""}
             </span>
           </div>
         </header>

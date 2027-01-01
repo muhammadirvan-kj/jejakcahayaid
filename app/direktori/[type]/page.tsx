@@ -29,6 +29,7 @@ import SimasStagingTable from "@/components/direktori/SimasStagingTable";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
+import { useRegionScope } from "@/lib/useRegionScope";
 
 interface LocationRow {
   id: string;
@@ -96,6 +97,7 @@ export default function DirektoriTypePage() {
   const params = useParams<{ type: string }>();
   const type = (params?.type || "mosque") as LocationType;
   const meta = ENTITY_CONFIG[type] ?? ENTITY_CONFIG.mosque;
+  const scope = useRegionScope();
 
   const [rows, setRows] = useState<LocationRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -108,6 +110,16 @@ export default function DirektoriTypePage() {
   const [kabCode, setKabCode] = useState("");
   const [kecCode, setKecCode] = useState("");
   const [desaCode, setDesaCode] = useState("");
+
+  useEffect(() => {
+    if (scope.loading) return;
+    if (scope.isProvAdmin && scope.provCode) {
+      setProvCode(scope.provCode);
+    } else if (scope.isKabAdmin && scope.provCode && scope.kabCode) {
+      setProvCode(scope.provCode);
+      setKabCode(scope.kabCode);
+    }
+  }, [scope.loading, scope.isProvAdmin, scope.isKabAdmin, scope.provCode, scope.kabCode]);
 
   // Region options
   const [provs, setProvs] = useState<RegionOpt[]>([]);
@@ -316,8 +328,8 @@ export default function DirektoriTypePage() {
   const resetAllFilters = () => {
     setQ("");
     setStatusFilter("");
-    setProvCode("");
-    setKabCode("");
+    setProvCode(scope.isProvAdmin || scope.isKabAdmin ? scope.provCode : "");
+    setKabCode(scope.isKabAdmin ? scope.kabCode : "");
     setKecCode("");
     setDesaCode("");
     setDynamicFilters({});
@@ -647,37 +659,55 @@ export default function DirektoriTypePage() {
             </div>
 
             {/* Region Cascade: Provinsi -> Kab/Kota -> Kecamatan -> Desa */}
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              <SearchableSelect
-                value={provCode}
-                onChange={(v) => {
-                  setProvCode(v);
-                  setKabCode("");
-                  setKecCode("");
-                  setDesaCode("");
-                  setPage(1);
-                }}
-                options={[
-                  { value: "", label: "Semua Provinsi" },
-                  ...provs.map((p) => ({ value: p.code, label: p.name })),
-                ]}
-                placeholder="Semua Provinsi"
-              />
-              <SearchableSelect
-                value={kabCode}
-                onChange={(v) => {
-                  setKabCode(v);
-                  setKecCode("");
-                  setDesaCode("");
-                  setPage(1);
-                }}
-                options={[
-                  { value: "", label: "Semua Kab/Kota" },
-                  ...kabs.map((k) => ({ value: k.code, label: k.name })),
-                ]}
-                placeholder={provCode ? "Semua Kab/Kota" : "Pilih Provinsi dulu"}
-                disabled={!provCode}
-              />
+            {scope.scopeBadge && (
+              <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-500">
+                <MapPin className="h-3.5 w-3.5" />
+                Wilayah Terkunci: {scope.scopeBadge}
+              </div>
+            )}
+            <div
+              className={`grid gap-2.5 sm:grid-cols-2 ${
+                scope.isKabAdmin
+                  ? "lg:grid-cols-2"
+                  : scope.isProvAdmin
+                    ? "lg:grid-cols-3"
+                    : "lg:grid-cols-4"
+              }`}
+            >
+              {!scope.isProvAdmin && !scope.isKabAdmin && (
+                <SearchableSelect
+                  value={provCode}
+                  onChange={(v) => {
+                    setProvCode(v);
+                    setKabCode("");
+                    setKecCode("");
+                    setDesaCode("");
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: "", label: "Semua Provinsi" },
+                    ...provs.map((p) => ({ value: p.code, label: p.name })),
+                  ]}
+                  placeholder="Semua Provinsi"
+                />
+              )}
+              {!scope.isKabAdmin && (
+                <SearchableSelect
+                  value={kabCode}
+                  onChange={(v) => {
+                    setKabCode(v);
+                    setKecCode("");
+                    setDesaCode("");
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: "", label: "Semua Kab/Kota" },
+                    ...kabs.map((k) => ({ value: k.code, label: k.name })),
+                  ]}
+                  placeholder={provCode ? "Semua Kab/Kota" : "Pilih Provinsi dulu"}
+                  disabled={!provCode}
+                />
+              )}
               <SearchableSelect
                 value={kecCode}
                 onChange={(v) => {

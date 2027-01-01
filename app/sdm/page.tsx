@@ -7,6 +7,7 @@ import {
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { useRegionScope } from "@/lib/useRegionScope";
 
 interface SdmRow {
   id: string;
@@ -33,6 +34,7 @@ interface PositionOption {
 }
 
 export default function SdmWilayahPage() {
+  const scope = useRegionScope();
   const [rows, setRows] = useState<SdmRow[]>([]);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState({ total: 0, male: 0, female: 0 });
@@ -55,6 +57,26 @@ export default function SdmWilayahPage() {
 
   // Form
   const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    if (scope.loading) return;
+    if (scope.isProvAdmin && scope.provCode) {
+      setFilterProv(scope.provCode);
+      setFormProv(scope.provCode);
+      fetch(`/api/regions?parent=${encodeURIComponent(scope.provCode)}`)
+        .then((r) => r.json())
+        .then((j) => {
+          setFilterKabs(j.data ?? []);
+          setFormKabs(j.data ?? []);
+        })
+        .catch(() => {});
+    } else if (scope.isKabAdmin && scope.provCode && scope.kabCode) {
+      setFilterProv(scope.provCode);
+      setFilterKab(scope.kabCode);
+      setFormProv(scope.provCode);
+      setFormKab(scope.kabCode);
+    }
+  }, [scope.loading, scope.isProvAdmin, scope.isKabAdmin, scope.provCode, scope.kabCode]);
   const [editId, setEditId] = useState<string | null>(null);
   const [fullName, setFullName] = useState("");
   const [gender, setGender] = useState<"L" | "P">("L");
@@ -231,6 +253,13 @@ export default function SdmWilayahPage() {
 
       {/* Filter Toolbar */}
       <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
+        {scope.scopeBadge && (
+          <div className="w-full">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-500">
+              Wilayah Terkunci: {scope.scopeBadge}
+            </span>
+          </div>
+        )}
         <DataTableSearch
           value={q}
           onChange={(v) => {
@@ -239,35 +268,39 @@ export default function SdmWilayahPage() {
           }}
           placeholder="Cari nama, kontak, wilayah, atau keterangan..."
         />
-        <SearchableSelect
-          value={filterProv}
-          onChange={(p) => {
-            setFilterProv(p);
-            setFilterKab("");
-            loadKabsFor(p, setFilterKabs);
-            setPage(1);
-          }}
-          options={[
-            { value: "", label: "Semua Provinsi" },
-            ...provs.map((p) => ({ value: p.code, label: p.name })),
-          ]}
-          placeholder="Semua Provinsi"
-          className="w-44"
-        />
-        <SearchableSelect
-          value={filterKab}
-          onChange={(k) => {
-            setFilterKab(k);
-            setPage(1);
-          }}
-          disabled={!filterProv}
-          options={[
-            { value: "", label: "Semua Kab/Kota" },
-            ...filterKabs.map((k) => ({ value: k.code, label: k.name })),
-          ]}
-          placeholder="Semua Kab/Kota"
-          className="w-44"
-        />
+        {!scope.isProvAdmin && !scope.isKabAdmin && (
+          <SearchableSelect
+            value={filterProv}
+            onChange={(p) => {
+              setFilterProv(p);
+              setFilterKab("");
+              loadKabsFor(p, setFilterKabs);
+              setPage(1);
+            }}
+            options={[
+              { value: "", label: "Semua Provinsi" },
+              ...provs.map((p) => ({ value: p.code, label: p.name })),
+            ]}
+            placeholder="Semua Provinsi"
+            className="w-44"
+          />
+        )}
+        {!scope.isKabAdmin && (
+          <SearchableSelect
+            value={filterKab}
+            onChange={(k) => {
+              setFilterKab(k);
+              setPage(1);
+            }}
+            disabled={!filterProv}
+            options={[
+              { value: "", label: "Semua Kab/Kota" },
+              ...filterKabs.map((k) => ({ value: k.code, label: k.name })),
+            ]}
+            placeholder="Semua Kab/Kota"
+            className="w-44"
+          />
+        )}
         <SearchableSelect
           value={filterPos}
           onChange={(v) => {
