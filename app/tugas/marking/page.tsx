@@ -18,6 +18,8 @@ import {
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import MarkingMapWrapper from "@/components/marking/MarkingMapWrapper";
 import type { MarkingItem } from "@/components/marking/MarkingMap";
+import { IpmiChecklistForm } from "@/components/marking/IpmiChecklistForm";
+import { hydrateChecklistFromValues } from "@/lib/ipmi";
 
 interface Summary {
   total_locations: number;
@@ -44,17 +46,6 @@ const LEVELS = [
   "Level 5",
 ];
 
-const IPMI_DIMS = [
-  { key: "ipmi_kelembagaan", label: "Kelembagaan", weight: 15 },
-  { key: "ipmi_sdm", label: "SDM Pengurus", weight: 15 },
-  { key: "ipmi_dakwah", label: "Dakwah & Ibadah", weight: 15 },
-  { key: "ipmi_jamaah", label: "Jamaah", weight: 10 },
-  { key: "ipmi_sosial", label: "Sosial", weight: 10 },
-  { key: "ipmi_ekonomi", label: "Ekonomi", weight: 15 },
-  { key: "ipmi_aset", label: "Aset & Fasilitas", weight: 10 },
-  { key: "ipmi_digitalisasi", label: "Digitalisasi", weight: 10 },
-];
-
 export default function TugasMarkingPage() {
   const [tab, setTab] = useState<"table" | "map" | "leaderboard">("table");
   const [rows, setRows] = useState<MarkingItem[]>([]);
@@ -78,6 +69,7 @@ export default function TugasMarkingPage() {
   // Modal marking state
   const [selected, setSelected] = useState<MarkingItem | null>(null);
   const [formVals, setFormVals] = useState<Record<string, string | boolean>>({});
+  const [ipmiChecklist, setIpmiChecklist] = useState<Record<string, boolean>>({});
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -124,40 +116,23 @@ export default function TugasMarkingPage() {
     setSelected(item);
     setLoadingDetail(true);
     setFormVals({ level_masjid: item.level_masjid || "Level 1" });
+    setIpmiChecklist({});
     try {
       const res = await fetch(`/api/marking/${item.id}`);
       const json = await res.json();
-      const v = json.values ?? {};
+      const v = (json.values ?? {}) as Record<string, unknown>;
       const next: Record<string, string | boolean> = {
-        level_masjid: v.level_masjid || item.level_masjid || "Level 1",
+        level_masjid: String(v.level_masjid || item.level_masjid || "Level 1"),
       };
-      for (const d of IPMI_DIMS) {
-        if (v[d.key] != null) next[d.key] = String(v[d.key]);
-      }
       if (v.jumlah_jamaah != null) next.jumlah_jamaah = String(v.jumlah_jamaah);
       if (v.jumlah_pengurus != null) next.jumlah_pengurus = String(v.jumlah_pengurus);
-      next.memiliki_sk_dkm = Boolean(v.memiliki_sk_dkm);
-      next.punya_unit_ekonomi = Boolean(v.punya_unit_ekonomi);
-      next.laporan_keuangan_rutin = Boolean(v.laporan_keuangan_rutin);
       next.butuh_renovasi = Boolean(v.butuh_renovasi);
       setFormVals(next);
+      setIpmiChecklist(hydrateChecklistFromValues(v));
     } finally {
       setLoadingDetail(false);
     }
   }, []);
-
-  const previewIpmi = useMemo(() => {
-    let sum = 0;
-    let has = false;
-    for (const d of IPMI_DIMS) {
-      const val = Number(formVals[d.key]);
-      if (formVals[d.key] !== "" && formVals[d.key] !== undefined && Number.isFinite(val)) {
-        sum += val * (d.weight / 100);
-        has = true;
-      }
-    }
-    return has ? Math.round(sum * 10) / 10 : null;
-  }, [formVals]);
 
   const handleSaveMarking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,7 +142,10 @@ export default function TugasMarkingPage() {
       const res = await fetch(`/api/marking/${selected.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ values: formVals }),
+        body: JSON.stringify({
+          values: formVals,
+          ipmiChecklist,
+        }),
       });
       if (res.ok) {
         setSelected(null);
@@ -197,7 +175,7 @@ export default function TugasMarkingPage() {
               Tugas Marking Levelisasi &amp; Penilaian IPMI Masjid
             </h2>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              1. Pilih masjid <strong>Belum Di-marking</strong> lewat <strong>Tabel</strong> atau klik titik oranye di <strong>Peta</strong> → 2. Isi Level Masjid (0–5) &amp; 8 dimensi IPMI → 3. Simpan, progres OKR &amp; Leaderboard langsung naik.
+              1. Pilih masjid <strong>Belum Di-marking</strong> lewat <strong>Tabel</strong> atau klik titik merah di <strong>Peta</strong> → 2. Centang indikator faktual 8 dimensi IPMI (skor &amp; rekomendasi Level otomatis) → 3. Simpan, progres OKR &amp; Leaderboard langsung naik.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:min-w-[300px]">
@@ -456,7 +434,7 @@ export default function TugasMarkingPage() {
       {/* MODAL MARKING */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-card)] p-6 shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-card)] p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-[var(--border-color)] pb-4">
               <div>
                 <div className="text-xs font-semibold uppercase text-emerald-600 dark:text-emerald-400">
@@ -483,7 +461,7 @@ export default function TugasMarkingPage() {
               </div>
             ) : (
               <form onSubmit={handleSaveMarking} className="mt-4 space-y-5">
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                       Level Masjid (0–5) *
@@ -496,97 +474,65 @@ export default function TugasMarkingPage() {
                       options={LEVELS.map((l) => ({ value: l, label: l }))}
                     />
                   </div>
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                    <div className="text-[11px] font-semibold uppercase text-emerald-600 dark:text-emerald-400">
-                      Skor IPMI Total (Otomatis)
-                    </div>
-                    <div className="mt-0.5 text-2xl font-bold">
-                      {previewIpmi != null ? `${previewIpmi} / 100` : "Isi dimensi di bawah"}
-                    </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+                      Jumlah Jamaah
+                    </label>
+                    <input
+                      type="number"
+                      value={String(formVals.jumlah_jamaah ?? "")}
+                      onChange={(e) =>
+                        setFormVals((p) => ({ ...p, jumlah_jamaah: e.target.value }))
+                      }
+                      placeholder="0"
+                      className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+                      Jumlah Pengurus
+                    </label>
+                    <input
+                      type="number"
+                      value={String(formVals.jumlah_pengurus ?? "")}
+                      onChange={(e) =>
+                        setFormVals((p) => ({ ...p, jumlah_pengurus: e.target.value }))
+                      }
+                      placeholder="0"
+                      className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm"
+                    />
                   </div>
                 </div>
 
                 <div>
                   <div className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    8 Dimensi IPMI (Nilai 0–100)
+                    Checklist Indikator Faktual 8 Dimensi IPMI (Objektif)
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {IPMI_DIMS.map((d) => (
-                      <div key={d.key}>
-                        <label className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]">
-                          {d.label} ({d.weight}%)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={String(formVals[d.key] ?? "")}
-                          onChange={(e) =>
-                            setFormVals((p) => ({ ...p, [d.key]: e.target.value }))
-                          }
-                          placeholder="0-100"
-                          className="h-9 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-2.5 text-sm"
-                        />
-                      </div>
-                    ))}
-                  </div>
+                  <IpmiChecklistForm
+                    checklist={ipmiChecklist}
+                    onChange={setIpmiChecklist}
+                    currentLevel={String(formVals.level_masjid || "Level 1")}
+                    onApplyRecommendedLevel={(lvl) =>
+                      setFormVals((p) => ({ ...p, level_masjid: lvl }))
+                    }
+                  />
                 </div>
 
-                <div>
-                  <div className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Field Khusus Masjid
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs text-[var(--text-muted)]">
-                        Jumlah Jamaah
-                      </label>
-                      <input
-                        type="number"
-                        value={String(formVals.jumlah_jamaah ?? "")}
-                        onChange={(e) =>
-                          setFormVals((p) => ({ ...p, jumlah_jamaah: e.target.value }))
-                        }
-                        className="h-9 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs text-[var(--text-muted)]">
-                        Jumlah Pengurus
-                      </label>
-                      <input
-                        type="number"
-                        value={String(formVals.jumlah_pengurus ?? "")}
-                        onChange={(e) =>
-                          setFormVals((p) => ({ ...p, jumlah_pengurus: e.target.value }))
-                        }
-                        className="h-9 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm"
-                      />
-                    </div>
-                  </div>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2 text-xs">
-                    {[
-                      { key: "memiliki_sk_dkm", label: "Memiliki SK DKM" },
-                      { key: "punya_unit_ekonomi", label: "Punya Unit Ekonomi" },
-                      { key: "laporan_keuangan_rutin", label: "Laporan Keuangan Rutin" },
-                      { key: "butuh_renovasi", label: "Butuh Renovasi" },
-                    ].map((chk) => (
-                      <label
-                        key={chk.key}
-                        className="flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card-subtle)] px-3 py-2 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(formVals[chk.key])}
-                          onChange={(e) =>
-                            setFormVals((p) => ({ ...p, [chk.key]: e.target.checked }))
-                          }
-                          className="h-4 w-4 accent-emerald-500"
-                        />
-                        <span>{chk.label}</span>
-                      </label>
-                    ))}
-                  </div>
+                <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-3 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formVals.butuh_renovasi)}
+                      onChange={(e) =>
+                        setFormVals((p) => ({ ...p, butuh_renovasi: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-emerald-500"
+                    />
+                    <span className="font-medium">Masjid Membutuhkan Renovasi</span>
+                    <span className="text-[var(--text-muted)]">
+                      (SK DKM, Laporan Keuangan &amp; Unit Ekonomi otomatis tersinkron dari checklist IPMI di atas)
+                    </span>
+                  </label>
                 </div>
 
                 <div className="flex justify-end gap-2 border-t border-[var(--border-color)] pt-4">

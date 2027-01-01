@@ -119,19 +119,26 @@ export async function getMarkingValues(locationId: string) {
     value_text: string | null;
     value_number: string | null;
     value_boolean: boolean | null;
+    value_json: unknown;
   }>(
-    `SELECT fd.key, lfv.value_text, lfv.value_number, lfv.value_boolean
+    `SELECT fd.key, lfv.value_text, lfv.value_number, lfv.value_boolean, lfv.value_json
      FROM location_field_values lfv
      JOIN field_definitions fd ON fd.id = lfv.field_id
      WHERE lfv.location_id = $1`,
     [locationId]
   );
 
-  const values: Record<string, string | number | boolean> = {};
+  const values: Record<string, unknown> = {};
   for (const r of rows) {
-    if (r.value_text !== null) values[r.key] = r.value_text;
-    else if (r.value_number !== null) values[r.key] = Number(r.value_number);
-    else if (r.value_boolean !== null) values[r.key] = r.value_boolean;
+    if (r.value_json !== null && r.value_json !== undefined) {
+      values[r.key] = r.value_json;
+    } else if (r.value_text !== null) {
+      values[r.key] = r.value_text;
+    } else if (r.value_number !== null) {
+      values[r.key] = Number(r.value_number);
+    } else if (r.value_boolean !== null) {
+      values[r.key] = r.value_boolean;
+    }
   }
   return values;
 }
@@ -145,6 +152,15 @@ export async function saveMarkingValues(
   );
   if (keys.length === 0) return;
 
+  // Pastikan definisi field audit `ipmi_checklist` tersedia jika dikirim
+  if (keys.includes("ipmi_checklist")) {
+    await query(
+      `INSERT INTO field_definitions (key, label, field_type, applies_to, is_active, group_label)
+       VALUES ('ipmi_checklist', 'Audit Checklist Indikator IPMI', 'json', ARRAY['mosque'], false, 'IPMI')
+       ON CONFLICT (key) DO NOTHING`
+    );
+  }
+
   const fdRes = await query<{ id: string; key: string; field_type: string }>(
     `SELECT id, key, field_type FROM field_definitions WHERE key = ANY($1)`,
     [keys]
@@ -156,7 +172,14 @@ export async function saveMarkingValues(
     if (!fd) continue;
     const val = values[key];
 
-    if (fd.field_type === "number" || fd.field_type === "integer") {
+    if (fd.field_type === "json" || fd.field_type === "multiselect") {
+      await query(
+        `INSERT INTO location_field_values (location_id, field_id, value_json)
+         VALUES ($1, $2, $3::jsonb)
+         ON CONFLICT (location_id, field_id) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [locationId, fd.id, JSON.stringify(val)]
+      );
+    } else if (fd.field_type === "number" || fd.field_type === "integer") {
       const num = Number(val);
       if (!Number.isFinite(num)) continue;
       await query(

@@ -5,6 +5,12 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Pencil, Save, SlidersHorizontal, X } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
+import { IpmiChecklistForm } from "@/components/marking/IpmiChecklistForm";
+import {
+  IPMI_DIMENSION_KEYS,
+  IPMI_SYNC_FIELD_KEYS,
+  hydrateChecklistFromValues,
+} from "@/lib/ipmi";
 
 interface FieldDef {
   id: string;
@@ -16,17 +22,6 @@ interface FieldDef {
   options: Array<string | { value: string; label?: string }> | null;
   group_label: string | null;
 }
-
-const IPMI_WEIGHTS: Record<string, number> = {
-  ipmi_kelembagaan: 0.15,
-  ipmi_sdm: 0.15,
-  ipmi_dakwah: 0.15,
-  ipmi_jamaah: 0.1,
-  ipmi_sosial: 0.1,
-  ipmi_ekonomi: 0.15,
-  ipmi_aset: 0.1,
-  ipmi_digitalisasi: 0.1,
-};
 
 function normalizeOptions(
   opts: FieldDef["options"]
@@ -57,6 +52,7 @@ export function InlineMarkingEditor({
   const [saving, setSaving] = useState(false);
   const [fieldDefs, setFieldDefs] = useState<FieldDef[]>([]);
   const [values, setValues] = useState<Record<string, unknown>>({});
+  const [ipmiChecklist, setIpmiChecklist] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<{
     type: "success" | "error";
     text: string;
@@ -79,12 +75,20 @@ export function InlineMarkingEditor({
           (f) =>
             f.is_active &&
             f.key !== "skor_ipmi_total" &&
+            f.key !== "ipmi_checklist" &&
+            (locationType !== "mosque" ||
+              (!IPMI_DIMENSION_KEYS.has(f.key) &&
+                !IPMI_SYNC_FIELD_KEYS.has(f.key))) &&
             (!f.applies_to ||
               f.applies_to.length === 0 ||
               f.applies_to.includes(locationType))
         );
+        const loadedVals = (valsJson.values ?? {}) as Record<string, unknown>;
         setFieldDefs(segDefs);
-        setValues((valsJson.values ?? {}) as Record<string, unknown>);
+        setValues(loadedVals);
+        if (locationType === "mosque") {
+          setIpmiChecklist(hydrateChecklistFromValues(loadedVals));
+        }
       })
       .catch(() => {
         if (active) {
@@ -113,22 +117,6 @@ export function InlineMarkingEditor({
     return Array.from(map.entries());
   }, [fieldDefs]);
 
-  const previewIpmiScore = useMemo(() => {
-    let sum = 0;
-    let hasAny = false;
-    for (const [k, w] of Object.entries(IPMI_WEIGHTS)) {
-      const raw = values[k];
-      if (raw !== undefined && raw !== null && raw !== "") {
-        const num = Number(raw);
-        if (Number.isFinite(num)) {
-          sum += Math.min(Math.max(num, 0), 100) * w;
-          hasAny = true;
-        }
-      }
-    }
-    return hasAny ? Math.round(sum * 10) / 10 : null;
-  }, [values]);
-
   const setVal = (key: string, val: unknown) => {
     setValues((prev) => ({ ...prev, [key]: val }));
   };
@@ -146,7 +134,7 @@ export function InlineMarkingEditor({
         payload[f.key] = v;
       }
 
-      if (Object.keys(payload).length === 0) {
+      if (Object.keys(payload).length === 0 && locationType !== "mosque") {
         setNotice({
           type: "error",
           text: "Isi minimal 1 atribut/field terlebih dahulu.",
@@ -157,7 +145,10 @@ export function InlineMarkingEditor({
       const res = await fetch(`/api/marking/${locationId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ values: payload }),
+        body: JSON.stringify({
+          values: payload,
+          ...(locationType === "mosque" ? { ipmiChecklist } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -211,11 +202,6 @@ export function InlineMarkingEditor({
           Edit Semua Atribut &amp; Field Dinamis ({fieldDefs.length} field)
         </div>
         <div className="flex items-center gap-3">
-          {locationType === "mosque" && previewIpmiScore !== null && (
-            <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-600 dark:text-sky-400">
-              Estimasi IPMI: {previewIpmiScore} / 100
-            </span>
-          )}
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -233,6 +219,21 @@ export function InlineMarkingEditor({
         </div>
       ) : (
         <div className="space-y-5">
+          {locationType === "mosque" && (
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
+                Penilaian IPMI Objektif (Checklist Indikator Faktual)
+              </div>
+              <IpmiChecklistForm
+                checklist={ipmiChecklist}
+                onChange={setIpmiChecklist}
+                currentLevel={String(values.level_masjid ?? "")}
+                onApplyRecommendedLevel={(lvl) => setVal("level_masjid", lvl)}
+                compact
+              />
+            </div>
+          )}
+
           {grouped.map(([groupName, items]) => (
             <div key={groupName} className="space-y-2.5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">

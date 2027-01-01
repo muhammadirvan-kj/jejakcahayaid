@@ -68,7 +68,7 @@ export default function MarkingMap({
         radius: isMarked ? 7 : 6,
         color: "#ffffff",
         weight: 1.5,
-        fillColor: isMarked ? "#10B981" : "#F59E0B",
+        fillColor: isMarked ? "#7C3AED" : "#DC2626",
         fillOpacity: 0.9,
       });
 
@@ -93,11 +93,11 @@ export default function MarkingMap({
         </span>
         <div className="flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-amber-500" />
+            <span className="h-3 w-3 rounded-full bg-red-600" />
             Belum Di-marking
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-emerald-500" />
+            <span className="h-3 w-3 rounded-full bg-violet-600" />
             Sudah Di-marking
           </span>
         </div>
