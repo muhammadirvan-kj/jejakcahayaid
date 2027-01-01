@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Compass,
   KeyRound,
-  Layers,
   Lock,
   Mail,
   MapPin,
@@ -18,11 +17,11 @@ import {
 } from "lucide-react";
 
 const TAGLINES = [
-  "Satu titik data yang kamu verifikasi hari ini, menjadi jalan kebaikan bagi ribuan umat esok hari.",
-  "Langkah kecil di wilayahmu adalah bagian besar dari kebangkitan ekosistem umat di seluruh nusantara.",
-  "Terus menyalakan jejak cahaya — setiap masjid dan lembaga yang terpetakan membawa manfaat nyata.",
-  "Data yang akurat lahir dari kepedulian. Terima kasih sudah menjaga amanah pemetaan ini.",
-  "Bersama dari pusat hingga daerah, kita wujudkan pembinaan yang lebih terarah dan berdampak.",
+  "Menyalakan peradaban dari masjid dan lembaga umat menuju Indonesia Emas 2045.",
+  "Setiap langkah kecil hari ini adalah pondasi generasi unggul dan berdaya untuk negeri.",
+  "Dari Sabang sampai Merauke, bersama membangun ekosistem umat yang mandiri dan berkemajuan.",
+  "Bukan sekadar peta dan angka — ini adalah ikhtiar nyata merajut masa depan Indonesia yang gemilang.",
+  "Sinergi kebaikan di setiap wilayah, mengantarkan Indonesia melompat lebih jauh di 2045.",
 ];
 
 /**
@@ -53,7 +52,7 @@ function useTypewriter(phrases: string[]) {
     let timeoutMs = isDeleting ? 22 : 42;
 
     if (!isDeleting && displayed === current) {
-      timeoutMs = 2400;
+      timeoutMs = 2600;
       const timer = setTimeout(() => setIsDeleting(true), timeoutMs);
       return () => clearTimeout(timer);
     }
@@ -180,7 +179,7 @@ function LoginForm() {
     error?.code === "EMAIL_NOT_REGISTERED" || error?.code === "ACCOUNT_INACTIVE";
 
   return (
-    <div className="grid min-h-screen w-full grid-cols-1 lg:grid-cols-12">
+    <div className="relative grid min-h-screen w-full grid-cols-1 overflow-hidden bg-[#065F46] lg:grid-cols-12">
       <style>{`
         @keyframes jcFloatSlow {
           0%, 100% { transform: translateY(0px) translateX(0px); }
@@ -210,11 +209,11 @@ function LoginForm() {
       `}</style>
 
       {/* PANEL KIRI (Desktop) & FULL VIEW (Mobile) */}
-      <div className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#047857] via-[#065F46] to-[#064E3B] px-6 py-8 text-white sm:px-10 lg:col-span-5 lg:px-10 lg:py-10 xl:col-span-4">
+      <div className="relative z-20 flex flex-col justify-between overflow-hidden bg-gradient-to-r from-[#047857] via-[#065F46] to-[#065F46] px-6 py-8 text-white sm:px-10 lg:col-span-5 lg:px-10 lg:py-10 xl:col-span-4">
         {/* Dekorasi lingkaran lembut bergerak */}
-        <div className="jc-float-slow pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-white/[0.06]" />
+        <div className="jc-float-slow pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-white/[0.07]" />
         <div className="jc-float-reverse pointer-events-none absolute -bottom-24 -right-12 h-72 w-72 rounded-full bg-emerald-300/[0.08]" />
-        <div className="jc-float-slow pointer-events-none absolute right-8 top-28 h-24 w-24 rounded-full bg-white/[0.05]" />
+        <div className="jc-float-slow pointer-events-none absolute right-8 top-28 h-24 w-24 rounded-full bg-white/[0.06]" />
 
         {/* Header Brand */}
         <div className="relative z-10 flex items-center justify-between">
@@ -223,15 +222,24 @@ function LoginForm() {
               JC
             </div>
             <div>
-              <span className="block font-[family-name:var(--font-cabin)] text-lg font-extrabold tracking-tight text-white">
+              <span
+                className="block font-[family-name:var(--font-cabin)] text-lg font-extrabold tracking-tight"
+                style={{ color: "#FFFFFF" }}
+              >
                 JEJAK CAHAYA
               </span>
-              <span className="block text-[11px] font-medium tracking-wide text-emerald-100">
+              <span
+                className="block text-[11px] font-medium tracking-wide"
+                style={{ color: "rgba(255,255,255,0.88)" }}
+              >
                 Sistem Pemetaan Spasial Nasional
               </span>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm"
+            style={{ color: "#FFFFFF" }}
+          >
             <Lock className="h-3 w-3" />
             Internal
           </span>
@@ -240,13 +248,21 @@ function LoginForm() {
         {/* Form Container */}
         <div className="relative z-10 mx-auto my-8 w-full max-w-md lg:my-0">
           <div className="mb-6 text-center lg:text-left">
-            <h1 className="font-[family-name:var(--font-cabin)] text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            <h1
+              className="font-[family-name:var(--font-cabin)] text-2xl font-extrabold tracking-tight sm:text-3xl"
+              style={{ color: "#FFFFFF" }}
+            >
               Selamat Datang
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-emerald-50">
+            <p
+              className="mt-1.5 text-sm leading-relaxed"
+              style={{ color: "rgba(255,255,255,0.92)" }}
+            >
               Masuk ke portal SPSN menggunakan verifikasi{" "}
-              <span className="font-semibold text-white">Email OTP</span> tanpa
-              password.
+              <span className="font-bold" style={{ color: "#FFFFFF" }}>
+                Email OTP
+              </span>{" "}
+              tanpa password.
             </p>
           </div>
 
@@ -411,16 +427,22 @@ function LoginForm() {
             )}
           </div>
 
-          <p className="mt-4 text-center text-xs text-emerald-100/90">
+          <p
+            className="mt-4 text-center text-xs"
+            style={{ color: "rgba(255,255,255,0.9)" }}
+          >
             Belum memiliki akun atau mengalami kendala akses?{" "}
-            <span className="font-semibold text-white">
+            <span className="font-bold" style={{ color: "#FFFFFF" }}>
               Hubungi Administrator SPSN.
             </span>
           </p>
 
-          {/* MOBILE ONLY: Ornamen animasi bergerak + Auto-typing caption (seperti referensi mobile) */}
+          {/* MOBILE ONLY: Ornamen animasi bergerak + Auto-typing caption Indonesia Emas 2045 */}
           <div className="mt-8 flex flex-col items-center lg:hidden">
-            <div className="mb-4 flex items-center justify-center gap-8 text-emerald-100/70">
+            <div
+              className="mb-4 flex items-center justify-center gap-8"
+              style={{ color: "rgba(255,255,255,0.82)" }}
+            >
               <div className="jc-float-slow flex flex-col items-center gap-1">
                 <MapPin className="h-6 w-6 stroke-[1.5]" />
                 <span className="text-[10px] font-mono tracking-wider">
@@ -430,7 +452,7 @@ function LoginForm() {
               <div className="jc-float-reverse flex flex-col items-center gap-1">
                 <Compass className="h-6 w-6 stroke-[1.5]" />
                 <span className="text-[10px] font-mono tracking-wider">
-                  SPASIAL
+                  2045
                 </span>
               </div>
               <div className="jc-float-slow flex flex-col items-center gap-1">
@@ -440,9 +462,15 @@ function LoginForm() {
                 </span>
               </div>
             </div>
-            <p className="min-h-[2.75rem] max-w-xs text-center text-sm font-semibold leading-snug text-white">
+            <p
+              className="min-h-[3.25rem] max-w-xs text-center text-sm font-semibold leading-snug"
+              style={{ color: "#FFFFFF" }}
+            >
               {typedCaption}
-              <span className="jc-cursor ml-0.5 inline-block font-normal text-emerald-200">
+              <span
+                className="jc-cursor ml-0.5 inline-block font-normal"
+                style={{ color: "#A7F3D0" }}
+              >
                 |
               </span>
             </p>
@@ -450,177 +478,151 @@ function LoginForm() {
         </div>
 
         {/* Footer */}
-        <div className="relative z-10 flex items-center justify-center text-[11px] text-emerald-100/80 lg:justify-between">
+        <div
+          className="relative z-10 flex items-center justify-center text-[11px] lg:justify-between"
+          style={{ color: "rgba(255,255,255,0.82)" }}
+        >
           <span>© 2027 Jejak Cahaya · SPSN</span>
-          <span className="hidden lg:inline">Dilindungi Enkripsi & OTP</span>
+          <span className="hidden lg:inline">Menuju Indonesia Emas 2045</span>
         </div>
       </div>
 
-      {/* PANEL KANAN: Desktop Visual Hero Showcase dengan Animasi & Auto-Typing */}
-      <div className="relative hidden overflow-hidden bg-[#0B192C] lg:col-span-7 lg:flex lg:flex-col lg:justify-between xl:col-span-8">
-        {/* Background gradient & spatial grid */}
+      {/* PANEL KANAN: Desktop Photo Hero + Gradasi Kiri-ke-Kanan + Animasi Spasial + Auto-Typing */}
+      <div className="relative hidden overflow-hidden lg:col-span-7 lg:flex lg:flex-col lg:justify-between xl:col-span-8">
+        {/* Foto Editorial Asli */}
+        <img
+          src="/images/login-hero.jpg"
+          alt="Masjid modern Indonesia bermandikan cahaya pagi menuju Indonesia Emas 2045"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        />
+
+        {/* Gradasi Menyatu Kiri-ke-Kanan (Seamless Blend dari panel Emerald kiri ke foto kanan) */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "radial-gradient(circle at 20% 20%, rgba(16,185,129,0.28) 0%, transparent 45%), radial-gradient(circle at 80% 75%, rgba(14,165,233,0.22) 0%, transparent 50%), linear-gradient(135deg, #07131F 0%, #0D2538 50%, #062C2B 100%)",
+              "linear-gradient(90deg, #065F46 0%, rgba(6,95,70,0.82) 14%, rgba(6,95,70,0.38) 38%, rgba(6,78,59,0.22) 72%, rgba(4,47,46,0.45) 100%)",
           }}
         />
+        {/* Gradasi Bawah untuk Keterbacaan Caption Putih 100% */}
         <div
-          className="pointer-events-none absolute inset-0 opacity-[0.14]"
+          className="pointer-events-none absolute inset-0"
           style={{
-            backgroundImage:
-              "linear-gradient(to right, rgba(255,255,255,0.25) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.25) 1px, transparent 1px)",
-            backgroundSize: "48px 48px",
+            background:
+              "linear-gradient(180deg, rgba(6,78,59,0.35) 0%, rgba(6,78,59,0.05) 45%, rgba(4,47,46,0.82) 100%)",
           }}
         />
 
-        {/* Top Coordinates Bar */}
-        <div className="relative z-10 flex items-center justify-between px-10 pt-10 text-xs font-mono text-emerald-200/80">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-white/[0.05] px-3.5 py-1.5 backdrop-blur-md">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            <span>SPSN LIVE · 38 PROVINSI INDONESIA</span>
+        {/* Top Badge */}
+        <div className="relative z-10 flex items-center justify-between px-10 pt-10 text-xs font-mono">
+          <div
+            className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3.5 py-1.5 backdrop-blur-md"
+            style={{ color: "#FFFFFF" }}
+          >
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-300" />
+            <span>INDONESIA EMAS 2045 · 38 PROVINSI</span>
           </div>
-          <div className="hidden items-center gap-4 xl:flex">
+          <div
+            className="hidden items-center gap-4 rounded-full border border-white/20 bg-black/20 px-3.5 py-1.5 backdrop-blur-md xl:flex"
+            style={{ color: "rgba(255,255,255,0.9)" }}
+          >
             <span>LAT -6.9175° S</span>
             <span>LNG 107.6191° E</span>
           </div>
         </div>
 
-        {/* Center Spatial Network Graphic (Animated) */}
-        <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-10">
-          <div className="relative w-full max-w-2xl">
-            {/* Vector Spatial Constellation & Nusantara Nodes */}
-            <svg
-              viewBox="0 0 800 360"
-              className="w-full drop-shadow-[0_0_24px_rgba(16,185,129,0.25)]"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              {/* Orbit / Radar rings berputar lembut */}
-              <circle
-                cx="400"
-                cy="180"
-                r="145"
-                stroke="rgba(52,211,153,0.22)"
-                strokeDasharray="8 8"
-                className="jc-orbit-spin"
-              />
-              <circle
-                cx="400"
-                cy="180"
-                r="95"
-                stroke="rgba(56,189,248,0.22)"
-                strokeDasharray="5 7"
-                className="jc-orbit-spin-rev"
-              />
+        {/* Center Subtle Animated Spatial Vector Overlay (Tanpa 3 Card) */}
+        <div className="pointer-events-none relative z-10 flex flex-1 items-center justify-center px-10">
+          <svg
+            viewBox="0 0 800 360"
+            className="w-full max-w-2xl opacity-75 drop-shadow-[0_2px_16px_rgba(0,0,0,0.45)]"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <circle
+              cx="400"
+              cy="180"
+              r="145"
+              stroke="rgba(255,255,255,0.28)"
+              strokeDasharray="8 8"
+              className="jc-orbit-spin"
+            />
+            <circle
+              cx="400"
+              cy="180"
+              r="95"
+              stroke="rgba(167,243,208,0.35)"
+              strokeDasharray="5 7"
+              className="jc-orbit-spin-rev"
+            />
 
-              {/* Garis koneksi antar titik spasial Nusantara (mengalir) */}
-              <path
-                d="M95 110 L175 165 L265 215 L360 225 L455 185 L555 160 L690 195"
-                stroke="url(#jcLine)"
-                strokeWidth="2"
-                strokeDasharray="6 6"
-                className="jc-dash-flow"
-              />
-              <path
-                d="M175 165 L315 130 L455 185 L520 115 L635 140"
-                stroke="rgba(56,189,248,0.45)"
-                strokeWidth="1.5"
-                strokeDasharray="4 6"
-                className="jc-dash-flow"
-              />
-              <path
-                d="M265 215 L315 130 L360 225 L490 250 L555 160"
-                stroke="rgba(16,185,129,0.4)"
-                strokeWidth="1.5"
-              />
+            <path
+              d="M95 110 L175 165 L265 215 L360 225 L455 185 L555 160 L690 195"
+              stroke="rgba(255,255,255,0.75)"
+              strokeWidth="1.75"
+              strokeDasharray="6 6"
+              className="jc-dash-flow"
+            />
+            <path
+              d="M175 165 L315 130 L455 185 L520 115 L635 140"
+              stroke="rgba(167,243,208,0.65)"
+              strokeWidth="1.25"
+              strokeDasharray="4 6"
+              className="jc-dash-flow"
+            />
 
-              {/* Titik-titik cahaya utama Nusantara */}
-              {[
-                { x: 95, y: 110, r: 6, label: "Aceh" },
-                { x: 175, y: 165, r: 7, label: "Sumatera" },
-                { x: 265, y: 215, r: 9, label: "Jawa Barat" },
-                { x: 360, y: 225, r: 7, label: "Jawa Tengah & Timur" },
-                { x: 315, y: 130, r: 6, label: "Kalimantan" },
-                { x: 455, y: 185, r: 7, label: "Sulawesi" },
-                { x: 490, y: 250, r: 5, label: "Bali & Nusra" },
-                { x: 555, y: 160, r: 6, label: "Maluku" },
-                { x: 690, y: 195, r: 7, label: "Papua" },
-              ].map((node, idx) => (
-                <g
-                  key={node.label}
-                  className={idx % 2 === 0 ? "jc-float-slow" : "jc-float-reverse"}
-                >
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={node.r + 10}
-                    fill="rgba(16,185,129,0.18)"
-                  />
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={node.r}
-                    fill="#34D399"
-                    stroke="#FFFFFF"
-                    strokeWidth="2"
-                  />
-                </g>
-              ))}
-
-              <defs>
-                <linearGradient id="jcLine" x1="95" y1="110" x2="690" y2="195">
-                  <stop stopColor="#34D399" />
-                  <stop offset="0.5" stopColor="#38BDF8" />
-                  <stop offset="1" stopColor="#34D399" />
-                </linearGradient>
-              </defs>
-            </svg>
-
-            {/* 3 Feature Highlight Cards */}
-            <div className="mt-4 grid grid-cols-3 gap-3.5">
-              <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 text-white backdrop-blur-md transition hover:bg-white/[0.11]">
-                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/20 text-emerald-300">
-                  <MapPin className="h-4 w-4" />
-                </div>
-                <p className="text-sm font-bold">Peta Spasial Akurat</p>
-                <p className="mt-0.5 text-xs text-slate-300">
-                  Validasi koordinat 38 provinsi & 6 segmen entitas.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 text-white backdrop-blur-md transition hover:bg-white/[0.11]">
-                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-sky-400/20 text-sky-300">
-                  <BarChart3 className="h-4 w-4" />
-                </div>
-                <p className="text-sm font-bold">IPMI & OKR Wilayah</p>
-                <p className="mt-0.5 text-xs text-slate-300">
-                  Skor objektif 8 dimensi & leaderboard capaian real-time.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/15 bg-white/[0.07] p-4 text-white backdrop-blur-md transition hover:bg-white/[0.11]">
-                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-violet-400/20 text-violet-300">
-                  <Layers className="h-4 w-4" />
-                </div>
-                <p className="text-sm font-bold">Akses Berbasis Wilayah</p>
-                <p className="mt-0.5 text-xs text-slate-300">
-                  Kontrol peran Nasional, Provinsi, hingga Kab/Kota.
-                </p>
-              </div>
-            </div>
-          </div>
+            {[
+              { x: 95, y: 110, r: 5 },
+              { x: 175, y: 165, r: 6 },
+              { x: 265, y: 215, r: 7 },
+              { x: 360, y: 225, r: 6 },
+              { x: 315, y: 130, r: 5 },
+              { x: 455, y: 185, r: 6 },
+              { x: 555, y: 160, r: 5 },
+              { x: 690, y: 195, r: 6 },
+            ].map((node, idx) => (
+              <g
+                key={idx}
+                className={idx % 2 === 0 ? "jc-float-slow" : "jc-float-reverse"}
+              >
+                <circle
+                  cx={node.x}
+                  cy={node.y}
+                  r={node.r + 9}
+                  fill="rgba(255,255,255,0.18)"
+                />
+                <circle
+                  cx={node.x}
+                  cy={node.y}
+                  r={node.r}
+                  fill="#FFFFFF"
+                  stroke="#34D399"
+                  strokeWidth="2"
+                />
+              </g>
+            ))}
+          </svg>
         </div>
 
-        {/* Bottom Auto-Typing Tagline (Mirip gaya referensi gambar 2) */}
+        {/* Bottom Auto-Typing Tagline (100% Putih & Tajam) */}
         <div className="relative z-10 px-10 pb-10">
-          <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-emerald-300">
+          <div
+            className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest"
+            style={{ color: "#A7F3D0" }}
+          >
             <Compass className="h-3.5 w-3.5" />
-            Jejak Cahaya Indonesia
+            Jejak Cahaya · Indonesia Emas 2045
           </div>
-          <h2 className="min-h-[4.25rem] max-w-2xl font-[family-name:var(--font-cabin)] text-2xl font-bold leading-snug text-white xl:text-3xl">
+          <h2
+            className="min-h-[4.5rem] max-w-2xl font-[family-name:var(--font-cabin)] text-2xl font-extrabold leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.55)] xl:text-3xl"
+            style={{ color: "#FFFFFF" }}
+          >
             {typedCaption}
-            <span className="jc-cursor ml-1 inline-block font-light text-emerald-300">
+            <span
+              className="jc-cursor ml-1 inline-block font-light"
+              style={{ color: "#A7F3D0" }}
+            >
               |
             </span>
           </h2>
@@ -634,7 +636,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-gradient-to-br from-[#047857] to-[#064E3B]" />
+        <div className="min-h-screen bg-gradient-to-r from-[#047857] to-[#065F46]" />
       }
     >
       <LoginForm />
