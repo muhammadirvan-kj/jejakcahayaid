@@ -56,3 +56,8 @@ Baca `docs/prd.md`, `docs/erd.md`, dan `docs/trd.md` sebelum mengubah kode. Ring
 - **UI Bahasa Indonesia**; token desain & perilaku menu mengikuti prototype SPSN sebagai referensi desain/logika (bukan untuk di-copy mentah sebagai SPA).
 - **Verifikasi sebelum selesai:** `npm run typecheck`, `npm run lint`, `npm run build` (dan test bila ada). Jangan commit secrets; `.env*` tidak di-commit.
 <!-- END:project-rules -->
+
+## Standar UI/UX Tabel Data
+- Setiap tabel data wajib memiliki kolom **nomor urut (row number)** yang konsisten mengikuti halaman.
+- Pagination default **10 baris per halaman** dengan **dropdown pilihan jumlah per halaman** (10 / 25 / 50 / 100).
+- Wajib mendukung **search by terms** dan **multi-filter search**.

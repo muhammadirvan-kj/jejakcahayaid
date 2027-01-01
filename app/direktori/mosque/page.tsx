@@ -57,7 +57,7 @@ export default function SimasDirectoryPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [offset, setOffset] = useState(0);
-  const limit = 25;
+  const [limit, setLimit] = useState(10);
 
   const [q, setQ] = useState("");
   const [provCode, setProvCode] = useState("");
@@ -117,7 +117,7 @@ export default function SimasDirectoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, provCode, kabCode, kecCode, coordQuality, offset]);
+  }, [q, provCode, kabCode, kecCode, coordQuality, offset, limit]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -218,6 +218,7 @@ export default function SimasDirectoryPage() {
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-[var(--border-color)] bg-[var(--table-header-bg)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <tr>
+                <th className="w-14 px-4 py-3 text-center">No</th>
                 <th className="px-4 py-3">Masjid</th>
                 <th className="px-4 py-3">Tipologi</th>
                 <th className="px-4 py-3">Wilayah</th>
@@ -228,7 +229,7 @@ export default function SimasDirectoryPage() {
               {loading && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-4 py-10 text-center text-sm text-[var(--text-muted)]"
                   >
                     Memuat data masjid SIMAS...
@@ -238,7 +239,7 @@ export default function SimasDirectoryPage() {
               {!loading && rows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-4 py-10 text-center text-sm text-[var(--text-muted)]"
                   >
                     Tidak ada masjid yang cocok dengan filter.
@@ -246,7 +247,7 @@ export default function SimasDirectoryPage() {
                 </tr>
               )}
               {!loading &&
-                rows.map((r) => {
+                rows.map((r, idx) => {
                   const badge = STATUS_BADGE[r.coord_quality] ?? {
                     label: r.coord_quality,
                     className: "bg-slate-500/15 text-slate-300",
@@ -256,6 +257,9 @@ export default function SimasDirectoryPage() {
                       key={r.card}
                       className="transition-colors hover:bg-[var(--bg-hover)]"
                     >
+                      <td className="px-4 py-3 text-center text-xs font-medium text-[var(--text-muted)]">
+                        {formatNumber(offset + idx + 1)}
+                      </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <MosqueThumb src={r.image_url} alt={r.name} />
@@ -303,15 +307,33 @@ export default function SimasDirectoryPage() {
         </div>
 
         {/* Pagination */}
-        <div className="flex items-center justify-between border-t border-[var(--border-color)] px-4 py-3 text-xs text-[var(--text-muted)]">
-          <span>
-            Menampilkan {total === 0 ? 0 : formatNumber(offset + 1)}–
-            {formatNumber(Math.min(offset + limit, total))} dari{" "}
-            <strong className="text-[var(--heading-text)]">
-              {formatNumber(total)}
-            </strong>{" "}
-            masjid
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-color)] px-4 py-3 text-xs text-[var(--text-muted)]">
+          <div className="flex items-center gap-3">
+            <span>
+              Menampilkan {total === 0 ? 0 : formatNumber(offset + 1)}–
+              {formatNumber(Math.min(offset + limit, total))} dari{" "}
+              <strong className="text-[var(--heading-text)]">
+                {formatNumber(total)}
+              </strong>{" "}
+              masjid
+            </span>
+            <label className="inline-flex items-center gap-1.5">
+              <span>Per halaman</span>
+              <select
+                value={limit}
+                onChange={(e) => {
+                  setOffset(0);
+                  setLimit(Number(e.target.value));
+                }}
+                className="h-8 rounded-lg border border-[var(--border-color)] bg-[var(--input-bg)] px-2 text-xs text-[var(--text-main)] outline-none focus:border-emerald-500"
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+            </label>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
