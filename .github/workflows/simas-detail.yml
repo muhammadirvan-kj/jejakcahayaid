@@ -59,3 +59,9 @@ jobs:
           RATE_PER_SEC: ${{ inputs.rate_per_sec || '2.5' }}
           MAX_MINUTES: ${{ inputs.max_minutes || '270' }}
         run: node scripts/import/simas-detail.mjs
+
+      - name: Promote enriched batch to locations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PROMOTE_LIMIT: "45000"
+        run: node scripts/import/simas-promote.mjs
