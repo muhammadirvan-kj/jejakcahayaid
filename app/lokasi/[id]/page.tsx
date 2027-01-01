@@ -89,7 +89,11 @@ export default async function LocationDetailPage({
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href={`/peta/${location.type}`}
+            href={
+              location.lat != null && location.lng != null
+                ? `/peta/${location.type}?focus=${location.id}&lat=${location.lat}&lng=${location.lng}`
+                : `/peta/${location.type}`
+            }
             className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--border-color)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
           >
             <MapPin className="h-3.5 w-3.5 text-emerald-500" />

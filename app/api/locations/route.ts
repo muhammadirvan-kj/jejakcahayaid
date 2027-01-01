@@ -3,7 +3,11 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { assertRegionScope } from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
-import { createLocation, listLocations } from "@/db/queries/locations";
+import {
+  createLocation,
+  listLocations,
+  type DynamicFieldFilterValue,
+} from "@/db/queries/locations";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +15,43 @@ const listLocationsQuerySchema = z.object({
   type: z.string().trim().optional().default(""),
   status: z.string().trim().optional().default(""),
   q: z.string().trim().optional().default(""),
+  region: z.string().trim().optional().default(""),
+  df: z.string().trim().optional().default(""),
   limit: z.coerce.number().int().min(10).max(100).catch(25),
   offset: z.coerce.number().int().min(0).catch(0),
 });
+
+function parseDynamicFilters(
+  raw: string
+): Record<string, DynamicFieldFilterValue> | undefined {
+  if (!raw) return undefined;
+  try {
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return undefined;
+    const out: Record<string, DynamicFieldFilterValue> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === "string" && v.trim()) {
+        out[k] = v.trim();
+      } else if (v && typeof v === "object" && !Array.isArray(v)) {
+        const rec = v as { min?: unknown; max?: unknown };
+        const min =
+          rec.min !== undefined && rec.min !== "" && Number.isFinite(Number(rec.min))
+            ? Number(rec.min)
+            : undefined;
+        const max =
+          rec.max !== undefined && rec.max !== "" && Number.isFinite(Number(rec.max))
+            ? Number(rec.max)
+            : undefined;
+        if (min !== undefined || max !== undefined) {
+          out[k] = { min, max };
+        }
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const optionalCoord = z
   .union([z.number(), z.string(), z.null(), z.undefined()])
@@ -60,11 +98,22 @@ export async function GET(req: NextRequest) {
       type: sp.get("type") ?? undefined,
       status: sp.get("status") ?? undefined,
       q: sp.get("q") ?? undefined,
+      region: sp.get("region") ?? undefined,
+      df: sp.get("df") ?? undefined,
       limit: sp.get("limit") ?? undefined,
       offset: sp.get("offset") ?? undefined,
     });
 
-    const { data, total } = await listLocations(parsed);
+    const dynamicFilters = parseDynamicFilters(parsed.df);
+    const { data, total } = await listLocations({
+      type: parsed.type,
+      status: parsed.status,
+      q: parsed.q,
+      region: parsed.region,
+      dynamicFilters,
+      limit: parsed.limit,
+      offset: parsed.offset,
+    });
 
     return NextResponse.json({
       data,

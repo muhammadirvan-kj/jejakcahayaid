@@ -112,16 +112,26 @@ export default function InteractiveMap({
     const color = SEGMENT_COLORS[type] ?? "#10B981";
     const bounds: L.LatLngExpression[] = [];
 
+    const sp =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const focusId = sp?.get("focus") ?? "";
+    const focusLat = sp?.get("lat") ? Number(sp.get("lat")) : NaN;
+    const focusLng = sp?.get("lng") ? Number(sp.get("lng")) : NaN;
+    let focusedMarker: L.CircleMarker | null = null;
+
     for (const p of points) {
       if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
       bounds.push([p.lat, p.lng]);
 
+      const isFocused = Boolean(focusId && p.id === focusId);
       const marker = L.circleMarker([p.lat, p.lng], {
-        radius: 6,
-        color: "#ffffff",
-        weight: 1.5,
+        radius: isFocused ? 9 : 6,
+        color: isFocused ? "#0f172a" : "#ffffff",
+        weight: isFocused ? 2.5 : 1.5,
         fillColor: color,
-        fillOpacity: 0.88,
+        fillOpacity: 0.9,
       });
 
       const regionLine = [p.kec_name, p.kab_name, p.prov_name]
@@ -129,22 +139,28 @@ export default function InteractiveMap({
         .join(", ");
 
       const popupHtml = `
-        <div style="min-width:200px;font-family:sans-serif;line-height:1.4">
+        <div style="min-width:210px;font-family:sans-serif;line-height:1.4">
           <div style="font-weight:700;font-size:13px;color:#0f172a">${p.name}</div>
           ${p.typologi ? `<div style="font-size:11px;color:#059669;font-weight:600;margin-top:2px">${p.typologi}</div>` : ""}
           ${regionLine ? `<div style="font-size:11px;color:#475569;margin-top:4px">${regionLine}</div>` : ""}
           ${p.address ? `<div style="font-size:11px;color:#64748b;margin-top:2px">${p.address}</div>` : ""}
-          <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px">
-            <a href="/lokasi/${p.id}" style="color:#059669;font-weight:700;text-decoration:none">Lihat Detail →</a>
-            <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer" style="color:#475569;font-weight:600;text-decoration:none">Google Maps ↗</a>
+          <div style="margin-top:8px;display:flex;align-items:center;gap:6px;font-size:11px">
+            <a href="/lokasi/${p.id}" style="display:inline-flex;align-items:center;gap:4px;background:#059669;color:#ffffff;font-weight:600;padding:4px 10px;border-radius:6px;text-decoration:none">Lihat Detail →</a>
+            <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;border:1px solid #cbd5e1;color:#334155;font-weight:600;padding:4px 8px;border-radius:6px;text-decoration:none">GMaps ↗</a>
           </div>
         </div>
       `;
       marker.bindPopup(popupHtml);
       marker.addTo(layer);
+      if (isFocused) focusedMarker = marker;
     }
 
-    if (bounds.length > 0) {
+    if (focusedMarker) {
+      map.setView(focusedMarker.getLatLng(), 15);
+      focusedMarker.openPopup();
+    } else if (Number.isFinite(focusLat) && Number.isFinite(focusLng)) {
+      map.setView([focusLat, focusLng], 15);
+    } else if (bounds.length > 0) {
       map.fitBounds(L.latLngBounds(bounds), { padding: [32, 32], maxZoom: 13 });
     }
   }, [points, type]);

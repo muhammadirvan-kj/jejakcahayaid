@@ -1,10 +1,16 @@
 import "server-only";
 import { query } from "@/lib/db";
 
+export type DynamicFieldFilterValue =
+  | string
+  | { min?: number; max?: number };
+
 export interface ListLocationsParams {
   type?: string;
   status?: string;
   q?: string;
+  region?: string;
+  dynamicFilters?: Record<string, DynamicFieldFilterValue>;
   limit: number;
   offset: number;
 }
@@ -33,6 +39,78 @@ export async function listLocations(input: ListLocationsParams) {
   if (input.q) {
     params.push(`%${input.q}%`);
     where.push(`l.name ILIKE $${params.length}`);
+  }
+  if (input.region) {
+    params.push(`${input.region}%`);
+    where.push(`l.region_code LIKE $${params.length}`);
+  }
+  if (input.dynamicFilters) {
+    for (const [key, val] of Object.entries(input.dynamicFilters)) {
+      if (!/^[a-z][a-z0-9_]{1,79}$/.test(key)) continue;
+      if (typeof val === "string") {
+        const trimmed = val.trim();
+        if (!trimmed) continue;
+        params.push(key);
+        const keyIdx = params.length;
+        if (trimmed === "true" || trimmed === "false") {
+          params.push(trimmed === "true");
+          const boolIdx = params.length;
+          params.push(`%${trimmed}%`);
+          const likeIdx = params.length;
+          where.push(
+            `EXISTS (
+              SELECT 1 FROM location_field_values lfv
+              JOIN field_definitions fd ON fd.id = lfv.field_id
+              WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+                AND (
+                  (fd.field_type = 'boolean' AND lfv.value_boolean = $${boolIdx})
+                  OR (fd.field_type <> 'boolean' AND lfv.value_text ILIKE $${likeIdx})
+                )
+            )`
+          );
+        } else {
+          params.push(`%${trimmed}%`);
+          const likeIdx = params.length;
+          params.push(trimmed);
+          const exactIdx = params.length;
+          where.push(
+            `EXISTS (
+              SELECT 1 FROM location_field_values lfv
+              JOIN field_definitions fd ON fd.id = lfv.field_id
+              WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+                AND (
+                  lfv.value_text ILIKE $${likeIdx}
+                  OR lfv.value_date::text = $${exactIdx}
+                  OR lfv.value_json::text ILIKE $${likeIdx}
+                )
+            )`
+          );
+        }
+      } else if (val && typeof val === "object") {
+        const hasMin = typeof val.min === "number" && Number.isFinite(val.min);
+        const hasMax = typeof val.max === "number" && Number.isFinite(val.max);
+        if (!hasMin && !hasMax) continue;
+        params.push(key);
+        const keyIdx = params.length;
+        const conds: string[] = [];
+        if (hasMin) {
+          params.push(val.min);
+          conds.push(`lfv.value_number >= $${params.length}`);
+        }
+        if (hasMax) {
+          params.push(val.max);
+          conds.push(`lfv.value_number <= $${params.length}`);
+        }
+        where.push(
+          `EXISTS (
+            SELECT 1 FROM location_field_values lfv
+            JOIN field_definitions fd ON fd.id = lfv.field_id
+            WHERE lfv.location_id = l.id AND fd.key = $${keyIdx}
+              AND ${conds.join(" AND ")}
+          )`
+        );
+      }
+    }
   }
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
