@@ -1,26 +1,80 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root,
+[data-theme="dark"] {
+  --bg-main: #0b1120;
+  --bg-surface: #0e162b;
+  --bg-sidebar: #0f172a;
+  --bg-sidebar-end: #090e1a;
+  --bg-card: #131e36;
+  --bg-card-subtle: #182746;
+  --bg-hover: #1e325a;
+  --border-color: #243b66;
+  --heading-text: #ffffff;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+  --input-bg: #0b1120;
+  --table-header-bg: #0d162b;
+  --table-border: rgba(36, 59, 102, 0.5);
+  --primary: #10b981;
+  --primary-light: #34d399;
+  --primary-glow: rgba(16, 185, 129, 0.25);
+  --secondary: #6366f1;
+}
+
+[data-theme="light"] {
+  --bg-main: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-sidebar: #0f172a;
+  --bg-sidebar-end: #090e1a;
+  --bg-card: #ffffff;
+  --bg-card-subtle: #f1f5f9;
+  --bg-hover: #f1f5f9;
+  --border-color: #e2e8f0;
+  --heading-text: #0f172a;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --text-dim: #94a3b8;
+  --input-bg: #ffffff;
+  --table-header-bg: #f8fafc;
+  --table-border: #e2e8f0;
+  --primary: #10b981;
+  --primary-light: #059669;
+  --primary-glow: rgba(16, 185, 129, 0.2);
+  --secondary: #6366f1;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-main: var(--bg-main);
+  --color-surface: var(--bg-surface);
+  --color-card: var(--bg-card);
+  --color-card-subtle: var(--bg-card-subtle);
+  --color-hover: var(--bg-hover);
+  --color-border-theme: var(--border-color);
+  --color-heading: var(--heading-text);
+  --color-text-main: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  --color-text-dim: var(--text-dim);
+  --color-primary: var(--primary);
+  --color-primary-light: var(--primary-light);
+  --color-secondary: var(--secondary);
+  --font-heading: var(--font-cabin), system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-albert-sans), system-ui, "Segoe UI", Roboto, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-albert-sans), system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-cabin), system-ui, "Segoe UI", Roboto, sans-serif;
+  color: var(--heading-text);
+  letter-spacing: -0.015em;
 }
