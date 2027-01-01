@@ -40,6 +40,9 @@ interface LocationRow {
   name: string;
   address: string | null;
   region_name: string | null;
+  prov_name?: string | null;
+  kab_name?: string | null;
+  kec_name?: string | null;
   region_code: string;
   status: string;
   lat: string | null;
@@ -878,12 +881,14 @@ export default function DirektoriTypePage() {
 
           <div className="overflow-hidden rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[740px] text-left text-sm">
+              <table className="w-full min-w-[920px] text-left text-sm">
                 <thead className="border-b border-[var(--border-color)] bg-[var(--table-header-bg)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <tr>
                     <th className="w-12 px-4 py-3 text-center">No</th>
                     <th className="px-4 py-3">Nama</th>
-                    <th className="px-4 py-3">Wilayah</th>
+                    <th className="px-4 py-3">Provinsi</th>
+                    <th className="px-4 py-3">Kab / Kota</th>
+                    <th className="px-4 py-3">Kecamatan / Desa</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Koordinat</th>
                     <th className="px-4 py-3 text-right">Aksi</th>
@@ -893,7 +898,7 @@ export default function DirektoriTypePage() {
                   {loading && (
                     <tr>
                       <td
-                        colSpan={6}
+                        colSpan={8}
                         className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
                       >
                         Memuat data {meta.plural.toLowerCase()}...
@@ -903,7 +908,7 @@ export default function DirektoriTypePage() {
                   {!loading && rows.length === 0 && (
                     <tr>
                       <td
-                        colSpan={6}
+                        colSpan={8}
                         className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
                       >
                         {activeChips.length > 0 ? (
@@ -944,8 +949,25 @@ export default function DirektoriTypePage() {
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-[var(--text-muted)]">
-                            {r.region_name ?? r.region_code}
+                          <td className="px-4 py-3 text-xs text-[var(--text-main)]">
+                            {r.prov_name ?? "—"}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[var(--text-main)]">
+                            {r.kab_name ?? "—"}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                            {r.kec_name && r.region_name && r.region_name !== r.kec_name ? (
+                              <>
+                                <div className="font-medium text-[var(--text-main)]">
+                                  Kec. {r.kec_name}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-muted)]">
+                                  Desa/Kel. {r.region_name}
+                                </div>
+                              </>
+                            ) : (
+                              r.kec_name ?? r.region_name ?? r.region_code
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <span

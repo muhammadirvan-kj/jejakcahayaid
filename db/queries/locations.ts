@@ -208,12 +208,19 @@ export async function listLocations(input: ListLocationsParams) {
 
   const [dataRes, countRes, summaryRes] = await Promise.all([
     query(
-      `SELECT l.id, l.region_code, r.name AS region_name, l.type, l.name,
+      `SELECT l.id, l.region_code, r.name AS region_name,
+              rp.name AS prov_name,
+              rk.name AS kab_name,
+              rc.name AS kec_name,
+              l.type, l.name,
               l.address, l.lat, l.lng, l.geo_precision, l.status, l.source,
               l.has_photo, l.created_at,
               (${MARKED_SQL_EXPR}) AS is_marked
        FROM locations l
        LEFT JOIN regions r ON r.code = l.region_code
+       LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
+       LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
+       LEFT JOIN regions rc ON rc.code = LEFT(l.region_code, 8) AND rc.level = 3
        ${whereSql}
        ORDER BY l.created_at DESC, l.id DESC
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

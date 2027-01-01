@@ -5,6 +5,10 @@ import dynamic from "next/dynamic";
 import { CheckCircle2, Save } from "lucide-react";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import {
+  VolumeSliderInput,
+  getFieldSliderBounds,
+} from "@/components/ui/RangeSlider";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
 
 const MapLocationPicker = dynamic(
@@ -355,15 +359,21 @@ export default function TambahLokasiPage() {
                         ]}
                         placeholder="— Pilih —"
                       />
+                    ) : f.field_type === "number" || f.field_type === "integer" ? (
+                      <VolumeSliderInput
+                        minBound={getFieldSliderBounds(f).min}
+                        maxBound={getFieldSliderBounds(f).max}
+                        value={typeof curVal === "string" ? curVal : ""}
+                        onChange={(v) =>
+                          setDynValues((prev) => ({
+                            ...prev,
+                            [f.key]: v,
+                          }))
+                        }
+                      />
                     ) : (
                       <input
-                        type={
-                          f.field_type === "number" || f.field_type === "integer"
-                            ? "number"
-                            : f.field_type === "date"
-                              ? "date"
-                              : "text"
-                        }
+                        type={f.field_type === "date" ? "date" : "text"}
                         value={typeof curVal === "string" ? curVal : ""}
                         onChange={(e) =>
                           setDynValues((prev) => ({

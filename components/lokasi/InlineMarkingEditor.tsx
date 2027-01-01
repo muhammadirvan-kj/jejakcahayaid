@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Pencil, Save, SlidersHorizontal, X } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
+import {
+  VolumeSliderInput,
+  getFieldSliderBounds,
+} from "@/components/ui/RangeSlider";
 import { IpmiChecklistForm } from "@/components/marking/IpmiChecklistForm";
 import {
   IPMI_DIMENSION_KEYS,
@@ -317,22 +321,21 @@ export function InlineMarkingEditor({
                   }
 
                   if (f.field_type === "number" || f.field_type === "integer") {
+                    const bounds = getFieldSliderBounds(f);
                     return (
                       <div key={f.key}>
                         <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
                           {f.label}
                         </label>
-                        <input
-                          type="number"
-                          step="any"
+                        <VolumeSliderInput
+                          minBound={bounds.min}
+                          maxBound={bounds.max}
                           value={
                             rawVal !== undefined && rawVal !== null
                               ? String(rawVal)
                               : ""
                           }
-                          onChange={(e) => setVal(f.key, e.target.value)}
-                          placeholder="0"
-                          className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
+                          onChange={(v) => setVal(f.key, v)}
                         />
                       </div>
                     );
