@@ -19,41 +19,17 @@ export default async function PetaTypePage({
 
   let summary = { total: 0, exact: 0, kecamatan: 0, unknown: 0 };
   try {
-    if (type === "mosque") {
-      const res = await query<{
-        total: number;
-        ok: number;
-        duplicate: number;
-        missing: number;
-      }>(`
-        SELECT
-          count(*)::int AS total,
-          count(*) FILTER (WHERE coord_quality = 'ok')::int AS ok,
-          count(*) FILTER (WHERE coord_quality = 'duplicate')::int AS duplicate,
-          count(*) FILTER (WHERE coord_quality = 'missing')::int AS missing
-        FROM simas_masjid
-      `);
-      if (res.rows[0]) {
-        summary = {
-          total: res.rows[0].total,
-          exact: res.rows[0].ok,
-          kecamatan: res.rows[0].duplicate,
-          unknown: res.rows[0].missing,
-        };
-      }
-    } else {
-      const res = await query<typeof summary>(
-        `SELECT
-           count(*)::int AS total,
-           count(*) FILTER (WHERE geo_precision = 'exact')::int AS exact,
-           count(*) FILTER (WHERE geo_precision = 'kecamatan')::int AS kecamatan,
-           count(*) FILTER (WHERE geo_precision = 'unknown')::int AS unknown
-         FROM locations
-         WHERE type = $1`,
-        [type]
-      );
-      if (res.rows[0]) summary = res.rows[0];
-    }
+    const res = await query<typeof summary>(
+      `SELECT
+         count(*)::int AS total,
+         count(*) FILTER (WHERE geo_precision = 'exact')::int AS exact,
+         count(*) FILTER (WHERE geo_precision = 'kecamatan')::int AS kecamatan,
+         count(*) FILTER (WHERE geo_precision = 'unknown')::int AS unknown
+       FROM locations
+       WHERE type = $1`,
+      [type]
+    );
+    if (res.rows[0]) summary = res.rows[0];
   } catch (err) {
     console.error("Peta type error:", err);
   }
