@@ -197,10 +197,11 @@ export async function createLocation(input: CreateLocationInput): Promise<string
   const createdBy = uRes.rows[0]?.id ?? null;
 
   const initialStatus = input.autoVerify ? "verified" : "pending";
+  const verifiedAt = input.autoVerify ? new Date().toISOString() : null;
   const locRes = await query<{ id: string }>(
     `INSERT INTO locations
        (region_code, type, name, address, lat, lng, geo_precision, status, verified_at, source, phone, description, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $8 = 'verified' THEN NOW() ELSE NULL END,'contributor',$9,$10,$11)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz,'contributor',$10,$11,$12)
      RETURNING id`,
     [
       input.regionCode,
@@ -211,6 +212,7 @@ export async function createLocation(input: CreateLocationInput): Promise<string
       input.lng,
       geoPrecision,
       initialStatus,
+      verifiedAt,
       input.phone,
       input.description,
       createdBy,
