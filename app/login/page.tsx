@@ -514,16 +514,16 @@ function LoginForm() {
         />
 
         {/* Top Badge */}
-        <div className="relative z-10 flex items-center justify-between px-10 pt-10 text-xs font-mono">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-8 pt-8 text-xs font-mono xl:px-10 xl:pt-10">
           <div
-            className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3.5 py-1.5 backdrop-blur-md"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3.5 py-1.5 backdrop-blur-md"
             style={{ color: "#FFFFFF" }}
           >
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-300" />
             <span>INDONESIA EMAS 2045 · 38 PROVINSI</span>
           </div>
           <div
-            className="hidden items-center gap-4 rounded-full border border-white/20 bg-black/20 px-3.5 py-1.5 backdrop-blur-md xl:flex"
+            className="hidden shrink-0 items-center gap-3 whitespace-nowrap rounded-full border border-white/20 bg-black/20 px-3.5 py-1.5 text-[11px] backdrop-blur-md xl:inline-flex"
             style={{ color: "rgba(255,255,255,0.9)" }}
           >
             <span>LAT -6.9175° S</span>

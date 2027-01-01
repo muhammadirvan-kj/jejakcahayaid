@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/robots.txt", "/icon.svg", "/favicon.ico"];
+const STATIC_ASSET_RE = /\.(?:jpg|jpeg|png|gif|webp|svg|ico|woff|woff2)$/i;
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -8,6 +9,8 @@ export function middleware(req: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/") ||
+    pathname.startsWith("/images/") ||
+    STATIC_ASSET_RE.test(pathname) ||
     PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
   ) {
     // Jika sudah punya cookie sesi dan akses /login, arahkan ke beranda
