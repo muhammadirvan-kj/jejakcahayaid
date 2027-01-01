@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { enforceAnalyticsRegionScope } from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
 import { getAnalyticsData, type AnalyticsFilter } from "@/db/queries/analytics";
 
@@ -29,9 +30,19 @@ function parseFilter(sp: URLSearchParams): AnalyticsFilter {
 
 export async function GET(req: NextRequest) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const filter = parseFilter(req.nextUrl.searchParams);
-    const data = await getAnalyticsData(filter);
+    const scoped = enforceAnalyticsRegionScope(user, {
+      prov: filter.prov,
+      kab: filter.kab,
+      kec: filter.kec,
+    });
+    const data = await getAnalyticsData({
+      ...filter,
+      prov: scoped.prov,
+      kab: scoped.kab,
+      kec: scoped.kec,
+    });
     return NextResponse.json(data);
   } catch (err) {
     console.error("api/analytics GET error:", err);

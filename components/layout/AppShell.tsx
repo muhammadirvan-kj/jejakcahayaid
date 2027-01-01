@@ -34,7 +34,45 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const NAV_GROUPS = [
+const SUPERADMIN_ONLY_PATHS = [
+  "/pengguna",
+  "/pengaturan/field-dinamis",
+  "/pengaturan/jabatan-sdm",
+  "/pengaturan/sistem",
+];
+
+function isNationalAdminRole(role?: string | null): boolean {
+  return role === "superadmin" || role === "admin_nasional";
+}
+
+function formatRoleLabel(role?: string | null): string {
+  switch (role) {
+    case "superadmin":
+      return "Superadmin";
+    case "admin_nasional":
+      return "Admin Nasional";
+    case "admin_provinsi":
+      return "Admin Provinsi";
+    case "admin_kabkota":
+      return "Admin Kab/Kota";
+    case "kontributor":
+      return "Kontributor";
+    case "viewer":
+      return "Viewer";
+    default:
+      return "Pengguna";
+  }
+}
+
+const NAV_GROUPS: Array<{
+  title: string;
+  items: Array<{
+    href: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    superAdminOnly?: boolean;
+  }>;
+}> = [
   {
     title: "Utama",
     items: [
@@ -83,10 +121,10 @@ const NAV_GROUPS = [
   {
     title: "Pengaturan",
     items: [
-      { href: "/pengaturan/field-dinamis", label: "Field Dinamis", icon: SlidersHorizontal },
-      { href: "/pengaturan/jabatan-sdm", label: "Master Jabatan SDM", icon: Briefcase },
-      { href: "/pengaturan/sistem", label: "Konfigurasi Sistem", icon: Settings },
-      { href: "/pengguna", label: "Akun Workspace", icon: Users },
+      { href: "/pengaturan/field-dinamis", label: "Field Dinamis", icon: SlidersHorizontal, superAdminOnly: true },
+      { href: "/pengaturan/jabatan-sdm", label: "Master Jabatan SDM", icon: Briefcase, superAdminOnly: true },
+      { href: "/pengaturan/sistem", label: "Konfigurasi Sistem", icon: Settings, superAdminOnly: true },
+      { href: "/pengguna", label: "Akun Workspace", icon: Users, superAdminOnly: true },
       { href: "/profil", label: "Profil Saya", icon: UserCircle },
     ],
   },
@@ -241,6 +279,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const pageMeta = resolvePageMeta(pathname);
+  const canAccessSuperAdmin = isNationalAdminRole(authUser?.role);
+  const isSuperAdminRoute = SUPERADMIN_ONLY_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+  const isBlockedRoute = Boolean(authUser) && isSuperAdminRoute && !canAccessSuperAdmin;
+
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.superAdminOnly || canAccessSuperAdmin),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-main)] text-[var(--text-main)]">
@@ -283,7 +331,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {NAV_GROUPS.map((group) => (
+          {visibleNavGroups.map((group) => (
             <div key={group.title}>
               <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 {group.title}
@@ -391,12 +439,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </button>
             <span className="hidden rounded-full border border-indigo-500/30 bg-indigo-500/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-indigo-300 sm:inline-flex">
-              Superadmin
+              {formatRoleLabel(authUser?.role)}
             </span>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="flex-1 p-4 sm:p-6">
+          {isBlockedRoute ? (
+            <div className="mx-auto my-12 max-w-md rounded-2xl border border-red-500/30 bg-[var(--bg-card)] p-6 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-500/15 text-red-500">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-bold text-[var(--heading-text)]">
+                Akses Ditolak (403)
+              </h2>
+              <p className="mt-1.5 text-sm text-[var(--text-muted)]">
+                Halaman ini hanya dapat diakses oleh Superadmin atau Admin Nasional.
+              </p>
+              <Link
+                href="/"
+                className="mt-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
+              >
+                Kembali ke Beranda
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );

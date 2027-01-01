@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { enforceAnalyticsRegionScope } from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
 import {
   getAnalyticsExportRows,
@@ -10,7 +11,11 @@ export const dynamic = "force-dynamic";
 
 function csvCell(val: unknown): string {
   if (val === null || val === undefined) return "";
-  const str = String(val);
+  let str = String(val);
+  // Cegah CSV Formula Injection (Excel / LibreOffice / Google Sheets)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -19,16 +24,22 @@ function csvCell(val: unknown): string {
 
 export async function GET(req: NextRequest) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const sp = req.nextUrl.searchParams;
     const ipmiMinRaw = sp.get("ipmiMin");
     const ipmiMaxRaw = sp.get("ipmiMax");
 
-    const filter: AnalyticsFilter = {
-      type: sp.get("type") || "all",
+    const scopedRegion = enforceAnalyticsRegionScope(user, {
       prov: sp.get("prov") || undefined,
       kab: sp.get("kab") || undefined,
       kec: sp.get("kec") || undefined,
+    });
+
+    const filter: AnalyticsFilter = {
+      type: sp.get("type") || "all",
+      prov: scopedRegion.prov,
+      kab: scopedRegion.kab,
+      kec: scopedRegion.kec,
       status: sp.get("status") || undefined,
       q: sp.get("q") || undefined,
       level: sp.get("level") || undefined,

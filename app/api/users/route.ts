@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { assertRegionScope } from "@/lib/permissions";
+import { assertSuperAdmin, ForbiddenError } from "@/lib/permissions";
 import { apiError, handleApiError } from "@/lib/api-response";
 import { createUser, listUsers } from "@/db/queries/users";
 
@@ -38,7 +38,8 @@ const createUserSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
+    assertSuperAdmin(user);
     const sp = req.nextUrl.searchParams;
     const parsed = listUsersQuerySchema.parse({
       q: sp.get("q") ?? undefined,
@@ -65,10 +66,15 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
+    assertSuperAdmin(user);
     const body = await req.json();
     const parsed = createUserSchema.parse(body);
 
-    assertRegionScope(user, parsed.region_code);
+    if (parsed.role === "superadmin" && user.role !== "superadmin") {
+      throw new ForbiddenError(
+        "Hanya Superadmin yang dapat membuat akun Superadmin."
+      );
+    }
 
     const created = await createUser({
       name: parsed.name,

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { assertRegionScope } from "@/lib/permissions";
+import { assertCanVerify, assertRegionScope } from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
 import {
   bulkVerifyLocations,
@@ -24,16 +24,15 @@ const bulkVerifySchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
+    assertCanVerify(user);
     const body = await req.json();
     const parsed = bulkVerifySchema.parse(body);
 
-    // Validasi scope wilayah untuk admin_provinsi / admin_kabkota
+    // Validasi scope wilayah untuk admin_provinsi / admin_kabkota (tolak jika regionCode null)
     if (user.role !== "superadmin" && user.role !== "admin_nasional") {
       for (const id of parsed.ids) {
         const regionCode = await getLocationRegionCode(id);
-        if (regionCode) {
-          assertRegionScope(user, regionCode);
-        }
+        assertRegionScope(user, regionCode);
       }
     }
 

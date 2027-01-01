@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { assertRegionScope } from "@/lib/permissions";
+import {
+  assertRegionScope,
+  enforceAnalyticsRegionScope,
+} from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
 import { createRegionalSdm, listRegionalSdm } from "@/db/queries/sdm";
 
@@ -38,7 +41,7 @@ const createSdmSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const sp = req.nextUrl.searchParams;
     const parsed = listSdmQuerySchema.parse({
       q: sp.get("q") ?? undefined,
@@ -50,7 +53,16 @@ export async function GET(req: NextRequest) {
       offset: sp.get("offset") ?? undefined,
     });
 
-    const result = await listRegionalSdm(parsed);
+    const scoped = enforceAnalyticsRegionScope(user, {
+      prov: parsed.provCode || undefined,
+      kab: parsed.kabCode || undefined,
+    });
+
+    const result = await listRegionalSdm({
+      ...parsed,
+      provCode: scoped.prov ?? "",
+      kabCode: scoped.kab ?? "",
+    });
     return NextResponse.json({
       ...result,
       limit: parsed.limit,

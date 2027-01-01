@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import {
   CheckCircle2,
   Database,
@@ -5,12 +6,18 @@ import {
   Server,
   ShieldAlert,
 } from "lucide-react";
+import { getSessionUser } from "@/lib/auth";
+import { isNationalAdmin } from "@/lib/permissions";
 import { getOverviewStats } from "@/db/queries/stats";
 import { formatNumber } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export default async function KonfigurasiSistemPage() {
+  const user = await getSessionUser();
+  if (!user || !isNationalAdmin(user)) {
+    redirect("/");
+  }
   let dbConnected = false;
   let stats = {
     regions: 0,

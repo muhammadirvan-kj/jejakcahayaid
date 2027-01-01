@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { assertRegionScope } from "@/lib/permissions";
+import { assertSuperAdmin, ForbiddenError } from "@/lib/permissions";
 import { apiError, handleApiError } from "@/lib/api-response";
 import { deleteUser, updateUser } from "@/db/queries/users";
 
@@ -43,11 +43,25 @@ export async function PATCH(
 ) {
   try {
     const user = await getCurrentUser();
+    assertSuperAdmin(user);
     const { id } = await context.params;
     const body = await req.json();
     const parsed = updateUserSchema.parse(body);
 
-    assertRegionScope(user, parsed.region_code ?? null);
+    if (String(user.id) === String(id)) {
+      if (parsed.role !== undefined && parsed.role !== user.role) {
+        throw new ForbiddenError("Anda tidak dapat mengubah role akun Anda sendiri.");
+      }
+      if (parsed.is_active === false) {
+        throw new ForbiddenError("Anda tidak dapat menonaktifkan akun Anda sendiri.");
+      }
+    }
+
+    if (parsed.role === "superadmin" && user.role !== "superadmin") {
+      throw new ForbiddenError(
+        "Hanya Superadmin yang dapat menetapkan role Superadmin."
+      );
+    }
 
     const updated = await updateUser(id, {
       name: parsed.name,
@@ -71,8 +85,12 @@ export async function DELETE(
 ) {
   try {
     const user = await getCurrentUser();
-    assertRegionScope(user, null);
+    assertSuperAdmin(user);
     const { id } = await context.params;
+
+    if (String(user.id) === String(id)) {
+      throw new ForbiddenError("Anda tidak dapat menghapus akun Anda sendiri.");
+    }
 
     const deleted = await deleteUser(id);
     if (!deleted) {

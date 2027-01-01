@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { assertRegionScope } from "@/lib/permissions";
+import {
+  assertRegionScope,
+  resolveScopedRegionFilter,
+} from "@/lib/permissions";
 import { apiError, handleApiError } from "@/lib/api-response";
 import { validateCoordinate } from "@/lib/geo";
 import {
@@ -94,7 +97,7 @@ const createLocationSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const sp = req.nextUrl.searchParams;
     const parsed = listLocationsQuerySchema.parse({
       type: sp.get("type") ?? undefined,
@@ -106,12 +109,13 @@ export async function GET(req: NextRequest) {
       offset: sp.get("offset") ?? undefined,
     });
 
+    const scopedRegion = resolveScopedRegionFilter(user, parsed.region) ?? "";
     const dynamicFilters = parseDynamicFilters(parsed.df);
     const { data, total } = await listLocations({
       type: parsed.type,
       status: parsed.status,
       q: parsed.q,
-      region: parsed.region,
+      region: scopedRegion,
       dynamicFilters,
       limit: parsed.limit,
       offset: parsed.offset,

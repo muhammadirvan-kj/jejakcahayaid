@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { resolveScopedRegionFilter } from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
 import { listMarkingTasks } from "@/db/queries/marking";
 
@@ -17,7 +18,7 @@ const markingQuerySchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    await getCurrentUser();
+    const user = await getCurrentUser();
     const sp = req.nextUrl.searchParams;
     const parsed = markingQuerySchema.parse({
       q: sp.get("q") ?? undefined,
@@ -28,7 +29,11 @@ export async function GET(req: NextRequest) {
       offset: sp.get("offset") ?? undefined,
     });
 
-    const result = await listMarkingTasks(parsed);
+    const scopedProv = resolveScopedRegionFilter(user, parsed.prov) ?? "";
+    const result = await listMarkingTasks({
+      ...parsed,
+      prov: scopedProv,
+    });
     return NextResponse.json(result);
   } catch (err) {
     console.error("api/marking GET error:", err);
