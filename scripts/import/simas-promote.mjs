@@ -23,6 +23,13 @@ async function main() {
   const client = await pool.connect();
 
   try {
+    // Load superadmin id for created_by
+    const uRes = await client.query(
+      `SELECT id FROM users WHERE role = 'superadmin' ORDER BY id ASC LIMIT 1`
+    );
+    const createdBy = uRes.rows[0]?.id;
+    if (!createdBy) throw new Error("Tidak ada user superadmin di tabel users.");
+
     // Load field_definition ids for mosque fields
     const fdRes = await client.query(
       `SELECT id, key FROM field_definitions WHERE 'mosque' = ANY(applies_to)`
@@ -61,8 +68,8 @@ async function main() {
           `INSERT INTO locations (
              region_code, type, name, address, lat, lng, geo_precision,
              status, source, external_ref, phone, email, website,
-             year_established, has_photo
-           ) VALUES ($1,'mosque',$2,$3,$4,$5,$6,'pending','kemenag_import',$7,$8,$9,$10,$11,$12)
+             year_established, has_photo, created_by
+           ) VALUES ($1,'mosque',$2,$3,$4,$5,$6,'pending','kemenag_import',$7,$8,$9,$10,$11,$12,$13)
            ON CONFLICT (type, external_ref) DO UPDATE SET
              lat = EXCLUDED.lat,
              lng = EXCLUDED.lng,
@@ -85,6 +92,7 @@ async function main() {
             s.website,
             s.tahun,
             Boolean(s.image_url),
+            createdBy,
           ]
         );
         const locationId = locRes.rows[0].id;

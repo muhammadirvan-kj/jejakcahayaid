@@ -96,12 +96,19 @@ export async function POST(req: NextRequest) {
         ? "exact"
         : "unknown";
 
+    const user = await getCurrentUser();
+    const uRes = await query<{ id: string }>(
+      `SELECT id FROM users WHERE email = $1 OR role = 'superadmin' ORDER BY (email = $1) DESC, id ASC LIMIT 1`,
+      [user.email]
+    );
+    const createdBy = uRes.rows[0]?.id;
+
     const locRes = await query<{ id: string }>(
       `INSERT INTO locations
-         (region_code, type, name, address, lat, lng, geo_precision, status, source, phone, description)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'pending','contributor',$8,$9)
+         (region_code, type, name, address, lat, lng, geo_precision, status, source, phone, description, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'pending','contributor',$8,$9,$10)
        RETURNING id`,
-      [regionCode, type, name, address, lat, lng, geoPrecision, phone, description]
+      [regionCode, type, name, address, lat, lng, geoPrecision, phone, description, createdBy]
     );
     const locationId = locRes.rows[0].id;
 
