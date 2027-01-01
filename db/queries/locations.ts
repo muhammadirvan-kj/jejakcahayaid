@@ -452,12 +452,24 @@ export async function bulkVerifyLocations(
   return { updated: rowCount ?? 0 };
 }
 
+export interface MapClusterItem {
+  code: string;
+  name: string;
+  level: 1 | 2 | 3;
+  lat: number;
+  lng: number;
+  total: number;
+  marked: number;
+  unmarked: number;
+}
+
 export async function listMapPoints(input: {
   type: string;
   region?: string;
   q?: string;
   status?: string;
   marked?: string;
+  mode?: "auto" | "cluster" | "points";
   dynamicFilters?: Record<
     string,
     string | string[] | { min?: number; max?: number }
@@ -583,70 +595,24 @@ export async function listMapPoints(input: {
   }
   const pointsWhereSql = pointsWhere.join(" AND ");
 
-  const [summaryRes, pointsRes] = await Promise.all([
-    query<{
-      total: number;
-      exact: number;
-      kecamatan: number;
-      unknown: number;
-      marked: number;
-      unmarked: number;
-    }>(
-      `SELECT
-         COUNT(*)::int AS total,
-         COUNT(*) FILTER (WHERE l.geo_precision = 'exact' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS exact,
-         COUNT(*) FILTER (WHERE l.geo_precision = 'kecamatan' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS kecamatan,
-         COUNT(*) FILTER (WHERE l.geo_precision = 'unknown' OR l.lat IS NULL OR l.lng IS NULL)::int AS unknown,
-         COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
-         COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
-       FROM locations l
-       WHERE ${baseWhereSql}`,
-      params
-    ),
-    query(
-      `SELECT l.id::text AS id, l.name, l.address, l.lat::float8 AS lat, l.lng::float8 AS lng,
-              l.region_code,
-              rp.name AS prov_name,
-              rk.name AS kab_name,
-              rc.name AS kec_name,
-              l.status,
-              (${MARKED_SQL_EXPR}) AS is_marked,
-              lvl.value_text AS level_masjid,
-              ipmi.value_number::float8 AS skor_ipmi,
-              COALESCE(ph.url, sm.image_url) AS photo_url
-       FROM locations l
-       LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
-       LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
-       LEFT JOIN regions rc ON rc.code = l.region_code
-       LEFT JOIN LATERAL (
-         SELECT lfv.value_text
-         FROM location_field_values lfv
-         JOIN field_definitions fd ON fd.id = lfv.field_id
-         WHERE lfv.location_id = l.id AND fd.key = 'level_masjid'
-         LIMIT 1
-       ) lvl ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT lfv.value_number
-         FROM location_field_values lfv
-         JOIN field_definitions fd ON fd.id = lfv.field_id
-         WHERE lfv.location_id = l.id AND fd.key = 'skor_ipmi_total'
-         LIMIT 1
-       ) ipmi ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT url FROM location_photos
-         WHERE location_id = l.id
-         ORDER BY is_primary DESC, sort_order ASC, id ASC
-         LIMIT 1
-       ) ph ON TRUE
-       LEFT JOIN simas_masjid sm ON sm.location_id = l.id
-       WHERE ${pointsWhereSql} AND l.lat IS NOT NULL AND l.lng IS NOT NULL
-       ORDER BY l.created_at DESC, l.id DESC`,
-      params
-    ),
-  ]);
-
-  const validRows = pointsRes.rows.filter(
-    (p) => validateCoordinate(p.region_code, p.lat, p.lng).valid
+  const summaryRes = await query<{
+    total: number;
+    exact: number;
+    kecamatan: number;
+    unknown: number;
+    marked: number;
+    unmarked: number;
+  }>(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE l.geo_precision = 'exact' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS exact,
+       COUNT(*) FILTER (WHERE l.geo_precision = 'kecamatan' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS kecamatan,
+       COUNT(*) FILTER (WHERE l.geo_precision = 'unknown' OR l.lat IS NULL OR l.lng IS NULL)::int AS unknown,
+       COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
+       COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
+     FROM locations l
+     WHERE ${baseWhereSql}`,
+    params
   );
 
   const summary = summaryRes.rows[0] ?? {
@@ -658,9 +624,105 @@ export async function listMapPoints(input: {
     unmarked: 0,
   };
 
+  const hasDynamic = Boolean(
+    input.dynamicFilters && Object.keys(input.dynamicFilters).length > 0
+  );
+  const requestedMode = input.mode ?? "auto";
+  const shouldCluster =
+    requestedMode === "cluster" ||
+    (requestedMode === "auto" &&
+      !input.region &&
+      !input.q &&
+      !hasDynamic &&
+      summary.total > 2000);
+
+  if (shouldCluster) {
+    const regionLen = input.region?.length ?? 0;
+    const clusterLevel: 1 | 2 | 3 =
+      regionLen === 0 ? 1 : regionLen <= 2 ? 2 : 3;
+    const prefixLen = clusterLevel === 1 ? 2 : clusterLevel === 2 ? 5 : 8;
+
+    const clusterRes = await query<{
+      code: string;
+      name: string | null;
+      lat: number;
+      lng: number;
+      total: number;
+      marked: number;
+      unmarked: number;
+    }>(
+      `SELECT
+         LEFT(l.region_code, ${prefixLen}) AS code,
+         COALESCE(r.name, LEFT(l.region_code, ${prefixLen})) AS name,
+         AVG(l.lat)::float8 AS lat,
+         AVG(l.lng)::float8 AS lng,
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
+         COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
+       FROM locations l
+       LEFT JOIN regions r
+         ON r.code = LEFT(l.region_code, ${prefixLen}) AND r.level = ${clusterLevel}
+       WHERE ${pointsWhereSql}
+         AND l.lat IS NOT NULL AND l.lng IS NOT NULL
+         AND l.lat BETWEEN -12 AND 7
+         AND l.lng BETWEEN 94 AND 142
+       GROUP BY LEFT(l.region_code, ${prefixLen}), r.name
+       HAVING COUNT(*) > 0
+       ORDER BY COUNT(*) DESC`,
+      params
+    );
+
+    const clusters: MapClusterItem[] = clusterRes.rows
+      .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng))
+      .map((c) => ({
+        code: c.code,
+        name: c.name || c.code,
+        level: clusterLevel,
+        lat: c.lat,
+        lng: c.lng,
+        total: c.total,
+        marked: c.marked,
+        unmarked: c.unmarked,
+      }));
+
+    return {
+      renderMode: "cluster" as const,
+      rows: [],
+      clusters,
+      summary,
+      truncated: false,
+    };
+  }
+
+  const MAX_POINTS = 15000;
+  const pointsRes = await query<{
+    id: string;
+    name: string;
+    lat: number;
+    lng: number;
+    region_code: string;
+    is_marked: boolean;
+  }>(
+    `SELECT l.id::text AS id, l.name, l.lat::float8 AS lat, l.lng::float8 AS lng,
+            l.region_code,
+            (${MARKED_SQL_EXPR}) AS is_marked
+     FROM locations l
+     WHERE ${pointsWhereSql} AND l.lat IS NOT NULL AND l.lng IS NOT NULL
+     ORDER BY (${MARKED_SQL_EXPR}) DESC, l.id DESC
+     LIMIT ${MAX_POINTS}`,
+    params
+  );
+
+  const validRows = pointsRes.rows.filter(
+    (p) => validateCoordinate(p.region_code, p.lat, p.lng).valid
+  );
+
   return {
+    renderMode: "points" as const,
     rows: validRows,
+    clusters: [] as MapClusterItem[],
     summary,
+    truncated: pointsRes.rows.length >= MAX_POINTS,
   };
 }
 

@@ -14,6 +14,7 @@ const mapPointsQuerySchema = z.object({
   q: z.string().trim().optional().default(""),
   status: z.string().trim().optional().default(""),
   marked: z.enum(["", "all", "marked", "unmarked"]).catch(""),
+  mode: z.enum(["auto", "cluster", "points"]).catch("auto"),
   df: z.string().optional().default(""),
 });
 
@@ -68,6 +69,7 @@ export async function GET(req: NextRequest) {
       q: sp.get("q") ?? undefined,
       status: sp.get("status") ?? undefined,
       marked: sp.get("marked") ?? undefined,
+      mode: sp.get("mode") ?? undefined,
       df: sp.get("df") ?? undefined,
     });
 
@@ -75,18 +77,22 @@ export async function GET(req: NextRequest) {
     const effectiveRegion = resolveScopedRegionFilter(user, requestedRegion);
     const dynamicFilters = parseDynamicFilters(parsed.df);
 
-    const { rows, summary } = await listMapPoints({
+    const { renderMode, rows, clusters, summary, truncated } = await listMapPoints({
       type: parsed.type,
       region: effectiveRegion,
       q: parsed.q || undefined,
       status: parsed.status || undefined,
       marked: parsed.marked || undefined,
+      mode: parsed.mode,
       dynamicFilters,
     });
 
     return NextResponse.json({
+      renderMode,
       data: rows,
+      clusters,
       count: rows.length,
+      truncated,
       summary,
       type: parsed.type,
     });

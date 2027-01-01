@@ -34,17 +34,21 @@ export interface MapSummary {
 export interface MapPoint {
   id: string;
   name: string;
-  address: string | null;
   lat: number;
   lng: number;
-  prov_name?: string | null;
-  kab_name?: string | null;
-  kec_name?: string | null;
-  status?: string | null;
+  region_code?: string;
   is_marked?: boolean;
-  level_masjid?: string | null;
-  skor_ipmi?: number | null;
-  photo_url?: string | null;
+}
+
+export interface MapClusterItem {
+  code: string;
+  name: string;
+  level: 1 | 2 | 3;
+  lat: number;
+  lng: number;
+  total: number;
+  marked: number;
+  unmarked: number;
 }
 
 interface RegionOpt {
@@ -121,10 +125,15 @@ export default function InteractiveMap({
 
   // Data & Scorecard
   const [points, setPoints] = useState<MapPoint[]>([]);
+  const [clusters, setClusters] = useState<MapClusterItem[]>([]);
+  const [viewMode, setViewMode] = useState<"auto" | "cluster" | "points">("auto");
+  const [activeRenderMode, setActiveRenderMode] = useState<"cluster" | "points">("cluster");
+  const [truncated, setTruncated] = useState(false);
   const [summary, setSummary] = useState<MapSummary>(
     initialSummary ?? { total: 0, exact: 0, kecamatan: 0, unknown: 0 }
   );
   const [loading, setLoading] = useState(true);
+  const popupCacheRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     fetch("/api/regions?level=1")
@@ -239,7 +248,7 @@ export default function InteractiveMap({
   const fetchPoints = useCallback(async () => {
     setLoading(true);
     try {
-      const sp = new URLSearchParams({ type });
+      const sp = new URLSearchParams({ type, mode: viewMode });
       if (effectiveRegion) sp.set("region", effectiveRegion);
       if (q.trim()) sp.set("q", q.trim());
       if (statusFilter) sp.set("status", statusFilter);
@@ -250,7 +259,10 @@ export default function InteractiveMap({
 
       const res = await fetch(`/api/map/points?${sp.toString()}`);
       const json = await res.json();
+      setActiveRenderMode(json.renderMode === "cluster" ? "cluster" : "points");
       setPoints(json.data ?? []);
+      setClusters(json.clusters ?? []);
+      setTruncated(Boolean(json.truncated));
       if (json.summary) {
         setSummary(json.summary);
       }
@@ -259,6 +271,7 @@ export default function InteractiveMap({
     }
   }, [
     type,
+    viewMode,
     effectiveRegion,
     q,
     statusFilter,
@@ -272,18 +285,75 @@ export default function InteractiveMap({
     return () => clearTimeout(t);
   }, [fetchPoints]);
 
-  // Render markers
+  // Render markers or regional clusters
   useEffect(() => {
     const map = mapRef.current;
     const layer = layerRef.current;
     if (!map || !layer) return;
 
     layer.clearLayers();
+    const color = SEGMENT_COLORS[type] ?? "#7C3AED";
+
+    if (activeRenderMode === "cluster") {
+      if (clusters.length === 0) return;
+      const bounds: L.LatLngExpression[] = [];
+      const maxTotal = Math.max(...clusters.map((c) => c.total), 1);
+
+      for (const c of clusters) {
+        if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) continue;
+        bounds.push([c.lat, c.lng]);
+
+        const ratio = Math.sqrt(c.total / maxTotal);
+        const size = Math.round(30 + ratio * 28);
+        const markedRatio = c.total > 0 ? Math.round((c.marked / c.total) * 100) : 0;
+        const bgColor = c.marked > 0 ? color : "#334155";
+
+        const icon = L.divIcon({
+          className: "jc-cluster-bubble",
+          html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bgColor};color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${size > 44 ? 12 : 11}px;font-family:sans-serif;cursor:pointer;">${c.total >= 1000 ? `${(c.total / 1000).toFixed(1)}k` : c.total}</div>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+        });
+
+        const marker = L.marker([c.lat, c.lng], { icon });
+        marker.bindTooltip(
+          `<div style="font-family:sans-serif;font-size:12px;line-height:1.4">
+            <strong>${escapeHtml(c.name)}</strong><br/>
+            Total: <b>${formatNumber(c.total)}</b> · Termarking: <b>${formatNumber(c.marked)}</b> (${markedRatio}%)<br/>
+            <span style="color:#64748b;font-size:10px">Klik untuk lihat titik di wilayah ini</span>
+          </div>`,
+          { direction: "top", offset: [0, -size / 2] }
+        );
+        marker.on("click", () => {
+          if (c.level === 1) {
+            setProvCode(c.code);
+            setKabCode("");
+            setKecCode("");
+            setDesaCode("");
+            setViewMode("points");
+          } else if (c.level === 2) {
+            setKabCode(c.code);
+            setKecCode("");
+            setDesaCode("");
+            setViewMode("points");
+          } else if (c.level === 3) {
+            setKecCode(c.code);
+            setDesaCode("");
+            setViewMode("points");
+          }
+        });
+        marker.addTo(layer);
+      }
+
+      if (bounds.length > 0 && effectiveRegion) {
+        map.fitBounds(L.latLngBounds(bounds), { padding: [40, 40], maxZoom: 11 });
+      }
+      return;
+    }
+
     if (points.length === 0) return;
 
-    const color = SEGMENT_COLORS[type] ?? "#7C3AED";
     const bounds: L.LatLngExpression[] = [];
-
     const sp =
       typeof window !== "undefined"
         ? new URLSearchParams(window.location.search)
@@ -293,57 +363,114 @@ export default function InteractiveMap({
     const focusLng = sp?.get("lng") ? Number(sp.get("lng")) : NaN;
     let focusedMarker: L.CircleMarker | null = null;
 
+    // Render unmarked first (solid small dots), then marked on top so marked points stand out
+    const unmarkedPts: MapPoint[] = [];
+    const markedPts: MapPoint[] = [];
     for (const p of points) {
       if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
-      bounds.push([p.lat, p.lng]);
+      if (p.is_marked) markedPts.push(p);
+      else unmarkedPts.push(p);
+    }
 
-      const isFocused = Boolean(focusId && p.id === focusId);
+    const unmarkedRadius = points.length > 3000 ? 2.5 : 3.2;
+
+    const attachLazyPopup = (marker: L.CircleMarker, p: MapPoint) => {
       const isMarked = Boolean(p.is_marked);
-      const marker = L.circleMarker([p.lat, p.lng], {
-        radius: isFocused ? 9 : isMarked ? 6 : 4.5,
-        color: isFocused ? "#0f172a" : isMarked ? "#ffffff" : "#475569",
-        weight: isFocused ? 2.5 : isMarked ? 1.5 : 1.3,
-        fillColor: isMarked ? color : "#cbd5e1",
-        fillOpacity: isMarked ? 0.92 : 0.45,
-      });
-
-      const regionLine = [p.kec_name, p.kab_name, p.prov_name]
-        .filter(Boolean)
-        .join(", ");
-
-      const levelLabel = p.level_masjid
-        ? LEVEL_LABELS[p.level_masjid] ?? p.level_masjid
-        : null;
-
-      const resolvedPhoto = resolveImageUrl(p.photo_url);
-      const photoHtml = resolvedPhoto
-        ? `<img src="${escapeHtml(resolvedPhoto)}" alt="${escapeHtml(p.name)}" onerror="this.style.display='none'" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;display:block" />`
-        : "";
-
       const markingBadge = isMarked
         ? `<span style="background:#ede9fe;color:#6d28d9;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">Sudah Termarking</span>`
         : `<span style="background:#f1f5f9;color:#475569;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">Belum Termarking</span>`;
 
-      const badgesHtml = `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
-        ${markingBadge}
-        ${levelLabel ? `<span style="background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">${escapeHtml(levelLabel)}</span>` : ""}
-        ${p.skor_ipmi != null ? `<span style="background:#e0f2fe;color:#0369a1;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">IPMI ${p.skor_ipmi}</span>` : ""}
-      </div>`;
-
-      const popupHtml = `
-        <div style="min-width:220px;max-width:260px;font-family:sans-serif;line-height:1.4">
-          ${photoHtml}
+      const baseHtml = `
+        <div style="min-width:210px;max-width:260px;font-family:sans-serif;line-height:1.4">
           <div style="font-weight:700;font-size:13px;color:#0f172a">${escapeHtml(p.name)}</div>
-          ${badgesHtml}
-          ${regionLine ? `<div style="font-size:11px;color:#475569;margin-top:4px">${escapeHtml(regionLine)}</div>` : ""}
-          ${p.address ? `<div style="font-size:11px;color:#64748b;margin-top:2px">${escapeHtml(p.address)}</div>` : ""}
+          <div style="margin-top:4px">${markingBadge}</div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:4px">Memuat detail...</div>
           <div style="margin-top:8px;display:flex;align-items:center;gap:6px;font-size:11px">
             <a href="/lokasi/${p.id}" style="display:inline-flex;align-items:center;gap:4px;background:#059669;color:#ffffff;font-weight:600;padding:4px 10px;border-radius:6px;text-decoration:none">Lihat Detail →</a>
             <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;border:1px solid #cbd5e1;color:#334155;font-weight:600;padding:4px 8px;border-radius:6px;text-decoration:none">GMaps ↗</a>
           </div>
         </div>
       `;
-      marker.bindPopup(popupHtml);
+
+      marker.bindPopup(baseHtml);
+      marker.on("popupopen", async () => {
+        const cached = popupCacheRef.current.get(p.id);
+        if (cached) {
+          marker.setPopupContent(cached);
+          return;
+        }
+        try {
+          const res = await fetch(`/api/locations/${p.id}`);
+          if (!res.ok) return;
+          const json = await res.json();
+          const loc = json.location;
+          const fields: Array<{ key: string; value_text?: string | null; value_number?: string | null }> = json.fields ?? [];
+          const photos: Array<{ url: string }> = json.photos ?? [];
+          if (!loc) return;
+
+          const levelVal = fields.find((f) => f.key === "level_masjid")?.value_text ?? null;
+          const ipmiVal = fields.find((f) => f.key === "skor_ipmi_total")?.value_number ?? null;
+          const levelLabel = levelVal ? LEVEL_LABELS[levelVal] ?? levelVal : null;
+          const regionLine = [loc.kec_name, loc.kab_name, loc.prov_name].filter(Boolean).join(", ");
+          const resolvedPhoto = resolveImageUrl(photos[0]?.url || loc.simas_image_url);
+          const photoHtml = resolvedPhoto
+            ? `<img src="${escapeHtml(resolvedPhoto)}" alt="${escapeHtml(loc.name)}" onerror="this.style.display='none'" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:8px;display:block" />`
+            : "";
+
+          const badgesHtml = `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
+            ${markingBadge}
+            ${levelLabel ? `<span style="background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">${escapeHtml(levelLabel)}</span>` : ""}
+            ${ipmiVal != null ? `<span style="background:#e0f2fe;color:#0369a1;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9999px">IPMI ${Number(ipmiVal)}</span>` : ""}
+          </div>`;
+
+          const fullHtml = `
+            <div style="min-width:220px;max-width:260px;font-family:sans-serif;line-height:1.4">
+              ${photoHtml}
+              <div style="font-weight:700;font-size:13px;color:#0f172a">${escapeHtml(loc.name)}</div>
+              ${badgesHtml}
+              ${regionLine ? `<div style="font-size:11px;color:#475569;margin-top:4px">${escapeHtml(regionLine)}</div>` : ""}
+              ${loc.address ? `<div style="font-size:11px;color:#64748b;margin-top:2px">${escapeHtml(loc.address)}</div>` : ""}
+              <div style="margin-top:8px;display:flex;align-items:center;gap:6px;font-size:11px">
+                <a href="/lokasi/${p.id}" style="display:inline-flex;align-items:center;gap:4px;background:#059669;color:#ffffff;font-weight:600;padding:4px 10px;border-radius:6px;text-decoration:none">Lihat Detail →</a>
+                <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;border:1px solid #cbd5e1;color:#334155;font-weight:600;padding:4px 8px;border-radius:6px;text-decoration:none">GMaps ↗</a>
+              </div>
+            </div>
+          `;
+          popupCacheRef.current.set(p.id, fullHtml);
+          marker.setPopupContent(fullHtml);
+        } catch {
+          // keep base popup
+        }
+      });
+    };
+
+    for (const p of unmarkedPts) {
+      bounds.push([p.lat, p.lng]);
+      const isFocused = Boolean(focusId && p.id === focusId);
+      const marker = L.circleMarker([p.lat, p.lng], {
+        radius: isFocused ? 8 : unmarkedRadius,
+        stroke: isFocused,
+        color: "#0f172a",
+        weight: isFocused ? 2 : 0,
+        fillColor: "#475569",
+        fillOpacity: 0.85,
+      });
+      attachLazyPopup(marker, p);
+      marker.addTo(layer);
+      if (isFocused) focusedMarker = marker;
+    }
+
+    for (const p of markedPts) {
+      bounds.push([p.lat, p.lng]);
+      const isFocused = Boolean(focusId && p.id === focusId);
+      const marker = L.circleMarker([p.lat, p.lng], {
+        radius: isFocused ? 9 : 5.5,
+        color: isFocused ? "#0f172a" : "#ffffff",
+        weight: isFocused ? 2.5 : 1.5,
+        fillColor: color,
+        fillOpacity: 0.95,
+      });
+      attachLazyPopup(marker, p);
       marker.addTo(layer);
       if (isFocused) focusedMarker = marker;
     }
@@ -356,7 +483,7 @@ export default function InteractiveMap({
     } else if (bounds.length > 0 && (effectiveRegion || q.trim() || activeDynamicCount > 0)) {
       map.fitBounds(L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 13 });
     }
-  }, [points, type, effectiveRegion, q, activeDynamicCount]);
+  }, [points, clusters, activeRenderMode, type, effectiveRegion, q, activeDynamicCount]);
 
   const resetAllFilters = () => {
     setQ("");
@@ -661,15 +788,47 @@ export default function InteractiveMap({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
           <div className="flex items-center gap-2">
             <MapPin className="h-3.5 w-3.5 text-purple-500" />
-            <span>
-              Menampilkan{" "}
-              <strong className="text-[var(--heading-text)]">
-                {formatNumber(points.length)}
-              </strong>{" "}
-              titik {label} berkoordinat
-            </span>
+            {activeRenderMode === "cluster" ? (
+              <span>
+                Mode <strong className="text-[var(--heading-text)]">Cluster Wilayah</strong>:{" "}
+                <strong className="text-[var(--heading-text)]">
+                  {formatNumber(clusters.length)}
+                </strong>{" "}
+                wilayah (klik lingkaran untuk zoom ke titik)
+              </span>
+            ) : (
+              <span>
+                Menampilkan{" "}
+                <strong className="text-[var(--heading-text)]">
+                  {formatNumber(points.length)}
+                </strong>{" "}
+                titik {label} berkoordinat
+                {truncated ? " (maks 15.000 — filter wilayah untuk detail penuh)" : ""}
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex items-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-0.5 text-[11px] font-semibold">
+              {(
+                [
+                  { value: "cluster", label: "Cluster Wilayah" },
+                  { value: "points", label: "Titik Langsung" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => setViewMode(m.value)}
+                  className={`rounded-md px-2 py-1 transition-colors ${
+                    activeRenderMode === m.value
+                      ? "bg-emerald-600 text-white"
+                      : "text-[var(--text-muted)] hover:text-[var(--heading-text)]"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
             <div className="flex items-center gap-3 text-[11px] font-medium">
               <span className="inline-flex items-center gap-1.5">
                 <span
@@ -679,11 +838,11 @@ export default function InteractiveMap({
                 Sudah Termarking
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-full border border-slate-600 bg-slate-300/60" />
+                <span className="inline-block h-2 w-2 rounded-full bg-slate-600" />
                 Belum Termarking
               </span>
             </div>
-            {loading && <span className="text-emerald-500">Memuat titik...</span>}
+            {loading && <span className="text-emerald-500">Memuat...</span>}
           </div>
         </div>
         <div ref={mapElRef} className="h-[580px] w-full" />

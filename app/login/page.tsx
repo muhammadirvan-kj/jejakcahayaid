@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Compass,
   KeyRound,
+  Loader2,
   Lock,
   Mail,
   MapPin,
@@ -124,6 +125,7 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
+  const [verifyStage, setVerifyStage] = useState<"idle" | "verifying" | "redirecting">("idle");
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<{ code?: string; message: string } | null>(
     null
@@ -179,6 +181,7 @@ function LoginForm() {
       return;
     }
     setLoading(true);
+    setVerifyStage("verifying");
     setError(null);
     try {
       const res = await fetch("/api/auth/verify", {
@@ -192,16 +195,19 @@ function LoginForm() {
       const json = await res.json().catch(() => null);
       if (!res.ok) {
         setError(parseApiError(json, "Kode OTP tidak valid."));
+        setLoading(false);
+        setVerifyStage("idle");
         return;
       }
-      router.replace(safeNextPath);
-      router.refresh();
+      // Keep loading & show redirecting progress until browser navigates to homepage
+      setVerifyStage("redirecting");
+      window.location.assign(safeNextPath);
     } catch {
       setError({
         message: "Terjadi kesalahan jaringan saat memverifikasi kode OTP.",
       });
-    } finally {
       setLoading(false);
+      setVerifyStage("idle");
     }
   };
 
@@ -419,13 +425,50 @@ function LoginForm() {
                   </div>
                 )}
 
+                {verifyStage !== "idle" && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                      <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                      <span>
+                        {verifyStage === "verifying"
+                          ? "Memverifikasi kode OTP..."
+                          : "OTP valid! Menyiapkan sesi & membuka Dashboard..."}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-emerald-200/80">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all duration-700 ease-out"
+                        style={{
+                          width: verifyStage === "verifying" ? "48%" : "92%",
+                        }}
+                      />
+                    </div>
+                    <p className="mt-1.5 text-[11px] font-medium text-emerald-800/90">
+                      {verifyStage === "verifying"
+                        ? "Mohon tunggu sebentar, sedang mencocokkan kode keamanan."
+                        : "Halaman utama sedang dimuat, mohon jangan tutup tab ini."}
+                    </p>
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={loading || code.length !== 6}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-50"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-60"
                 >
-                  {loading ? "Memverifikasi..." : "Masuk ke Aplikasi"}
-                  <ArrowRight className="h-4 w-4" />
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {verifyStage === "redirecting"
+                        ? "Membuka Dashboard..."
+                        : "Memverifikasi OTP..."}
+                    </>
+                  ) : (
+                    <>
+                      Masuk ke Aplikasi
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </button>
 
                 <div className="flex items-center justify-between pt-1 text-xs">

@@ -31,6 +31,7 @@ import {
   PanelLeftOpen,
   UsersRound,
   Briefcase,
+  Handshake,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -110,6 +111,7 @@ const NAV_GROUPS: Array<{
       { href: "/kontribusi/tambah", label: "Tambah Lokasi", icon: PlusCircle },
       { href: "/kontribusi/antrian", label: "Antrian Verifikasi", icon: CheckSquare },
       { href: "/sdm", label: "Data SDM Wilayah", icon: UsersRound },
+      { href: "/kolaborasi", label: "Data Kolaborasi", icon: Handshake },
     ],
   },
   {
@@ -228,6 +230,12 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
     return {
       title: "Data SDM Wilayah",
       subtitle: "Pendataan SDM tingkat provinsi & kabupaten/kota by name, kontak, dan jabatan",
+    };
+  }
+  if (pathname === "/kolaborasi") {
+    return {
+      title: "Data Kolaborasi",
+      subtitle: "Pendataan mitra lembaga kolaborasi (KO / WA / MA) berjenjang Nasional, Provinsi, & Kota/Kabupaten",
     };
   }
   if (pathname === "/pengaturan/jabatan-sdm") {
