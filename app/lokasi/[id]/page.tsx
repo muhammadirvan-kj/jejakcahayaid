@@ -16,6 +16,7 @@ import {
   STATUS_BADGE,
   type LocationType,
 } from "@/lib/constants";
+import { InlineMarkingEditor } from "@/components/lokasi/InlineMarkingEditor";
 
 export const dynamic = "force-dynamic";
 
@@ -243,12 +244,10 @@ export default async function LocationDetailPage({
             </h3>
           </div>
           {location.type === "mosque" && (
-            <Link
-              href="/tugas/marking"
-              className="text-xs font-semibold text-emerald-500 hover:underline"
-            >
-              Ubah Level / IPMI di Tugas Marking →
-            </Link>
+            <InlineMarkingEditor
+              locationId={String(location.id)}
+              initialLevel={levelField?.value_text}
+            />
           )}
         </div>
 
