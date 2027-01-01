@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import {
   ArrowLeft,
   Award,
+  CheckCircle2,
+  CircleDashed,
   ExternalLink,
   ImageIcon,
   Layers,
@@ -46,9 +48,19 @@ export default async function LocationDetailPage({
   const levelField = fields.find((f) => f.key === "level_masjid");
   const ipmiField = fields.find((f) => f.key === "skor_ipmi_total");
 
+  const visibleFields = fields.filter((f) => f.key !== "ipmi_checklist");
+  const isMarked =
+    location.type === "mosque"
+      ? Boolean(
+          levelField?.value_text ||
+            (ipmiField?.value_number !== null &&
+              ipmiField?.value_number !== undefined)
+        )
+      : visibleFields.length > 0;
+
   // Group all dynamic fields by group_label
-  const grouped = new Map<string, typeof fields>();
-  for (const f of fields) {
+  const grouped = new Map<string, typeof visibleFields>();
+  for (const f of visibleFields) {
     const g = f.group_label || "Umum";
     if (!grouped.has(g)) grouped.set(g, []);
     grouped.get(g)!.push(f);
@@ -72,9 +84,17 @@ export default async function LocationDetailPage({
       : []),
   ];
 
+  const formatNum = (raw: string | number) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return String(raw);
+    return Number.isInteger(n)
+      ? n.toLocaleString("id-ID")
+      : n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+  };
+
   const formatFieldVal = (f: (typeof fields)[number]) => {
     if (f.value_text !== null) return f.value_text;
-    if (f.value_number !== null) return f.value_number;
+    if (f.value_number !== null) return formatNum(f.value_number);
     if (f.value_boolean !== null) return f.value_boolean ? "Ya" : "Tidak";
     if (f.value_date !== null) return f.value_date;
     return "—";
@@ -130,6 +150,17 @@ export default async function LocationDetailPage({
               >
                 {statusBadge.label}
               </span>
+              {isMarked ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-300">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Sudah Termarking
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-slate-500">
+                  <CircleDashed className="h-3 w-3" />
+                  Belum Termarking
+                </span>
+              )}
             </div>
             <h2 className="font-[family-name:var(--font-cabin)] text-2xl font-bold text-[var(--heading-text)]">
               {location.name}
@@ -152,7 +183,7 @@ export default async function LocationDetailPage({
                 Level Masjid
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold text-[var(--heading-text)]">
-                {levelField?.value_text || "Belum ditandai"}
+                {levelField?.value_text || "Belum dipilih"}
               </div>
             </div>
             <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3">
@@ -161,7 +192,9 @@ export default async function LocationDetailPage({
                 Skor IPMI
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold text-[var(--heading-text)]">
-                {ipmiField?.value_number ? `${ipmiField.value_number} / 100` : "—"}
+                {ipmiField?.value_number !== null && ipmiField?.value_number !== undefined
+                  ? `${formatNum(ipmiField.value_number)} / 100`
+                  : "—"}
               </div>
             </div>
           </div>
@@ -253,7 +286,7 @@ export default async function LocationDetailPage({
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-5 w-5 text-emerald-500" />
             <h3 className="text-base font-bold text-[var(--heading-text)]">
-              Atribut &amp; Field Dinamis ({fields.length})
+              Atribut &amp; Field Dinamis ({visibleFields.length})
             </h3>
           </div>
           <InlineMarkingEditor
@@ -263,7 +296,7 @@ export default async function LocationDetailPage({
           />
         </div>
 
-        {fields.length === 0 ? (
+        {visibleFields.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">
             Belum ada nilai field dinamis yang terisi untuk lokasi ini.
           </p>
