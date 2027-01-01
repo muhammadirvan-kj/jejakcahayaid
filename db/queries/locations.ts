@@ -176,6 +176,7 @@ export interface CreateLocationInput {
   phone: string | null;
   description: string | null;
   userEmail: string;
+  autoVerify?: boolean;
   dynamicValues: Record<string, unknown>;
 }
 
@@ -194,10 +195,11 @@ export async function createLocation(input: CreateLocationInput): Promise<string
   );
   const createdBy = uRes.rows[0]?.id ?? null;
 
+  const initialStatus = input.autoVerify ? "verified" : "pending";
   const locRes = await query<{ id: string }>(
     `INSERT INTO locations
-       (region_code, type, name, address, lat, lng, geo_precision, status, source, phone, description, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,'pending','contributor',$8,$9,$10)
+       (region_code, type, name, address, lat, lng, geo_precision, status, verified_at, source, phone, description, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $8 = 'verified' THEN NOW() ELSE NULL END,'contributor',$9,$10,$11)
      RETURNING id`,
     [
       input.regionCode,
@@ -207,6 +209,7 @@ export async function createLocation(input: CreateLocationInput): Promise<string
       input.lat,
       input.lng,
       geoPrecision,
+      initialStatus,
       input.phone,
       input.description,
       createdBy,
@@ -324,15 +327,33 @@ export async function verifyLocation(
 ) {
   const { rows } = await query(
     `UPDATE locations
-     SET status = $1,
-         rejection_note = CASE WHEN $1 IN ('rejected','needs_revision') THEN $2 ELSE NULL END,
-         verified_at = CASE WHEN $1 = 'verified' THEN NOW() ELSE verified_at END,
+     SET status = $1::text,
+         rejection_note = CASE WHEN $1::text IN ('rejected','needs_revision') THEN $2::text ELSE NULL END,
+         verified_at = CASE WHEN $1::text = 'verified' THEN NOW() ELSE verified_at END,
          updated_at = NOW()
-     WHERE id = $3
+     WHERE id = $3::bigint
      RETURNING id, name, status`,
     [status, note, id]
   );
   return rows[0] ?? null;
+}
+
+export async function bulkVerifyLocations(
+  ids: string[],
+  status: "verified" | "rejected" | "needs_revision",
+  note: string | null
+) {
+  if (ids.length === 0) return { updated: 0 };
+  const { rowCount } = await query(
+    `UPDATE locations
+     SET status = $1::text,
+         rejection_note = CASE WHEN $1::text IN ('rejected','needs_revision') THEN $2::text ELSE NULL END,
+         verified_at = CASE WHEN $1::text = 'verified' THEN NOW() ELSE verified_at END,
+         updated_at = NOW()
+     WHERE id = ANY($3::bigint[])`,
+    [status, note, ids]
+  );
+  return { updated: rowCount ?? 0 };
 }
 
 export async function listMapPoints(input: {

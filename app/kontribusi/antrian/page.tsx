@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Check, RotateCcw, X, MapPin } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  CheckSquare,
+  MapPin,
+  RotateCcw,
+  Square,
+  X,
+} from "lucide-react";
 import {
   ENTITY_CONFIG,
   STATUS_BADGE,
@@ -30,12 +40,18 @@ export default function AntrianVerifikasiPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [notice, setNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const [q, setQ] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("pending,needs_revision");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(15);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,6 +68,7 @@ export default function AntrianVerifikasiPage() {
       const json = await res.json();
       setRows(json.data ?? []);
       setTotal(json.total ?? 0);
+      setSelectedIds([]);
     } finally {
       setLoading(false);
     }
@@ -62,18 +79,97 @@ export default function AntrianVerifikasiPage() {
     return () => clearTimeout(t);
   }, [load]);
 
-  const act = async (id: string, status: "verified" | "needs_revision" | "rejected") => {
+  const act = async (
+    id: string,
+    status: "verified" | "needs_revision" | "rejected"
+  ) => {
     setBusyId(id);
+    setNotice(null);
     try {
       const res = await fetch(`/api/locations/${id}/verify`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-      if (res.ok) await load();
+      const json = await res.json();
+      if (!res.ok) {
+        setNotice({
+          type: "error",
+          text: json.error || "Gagal memproses verifikasi lokasi.",
+        });
+        return;
+      }
+      setNotice({
+        type: "success",
+        text:
+          status === "verified"
+            ? "Lokasi berhasil disetujui (Terverifikasi)."
+            : status === "needs_revision"
+              ? "Lokasi ditandai Perlu Revisi."
+              : "Lokasi ditolak.",
+      });
+      await load();
+    } catch {
+      setNotice({
+        type: "error",
+        text: "Terjadi kesalahan jaringan saat memproses verifikasi.",
+      });
     } finally {
       setBusyId(null);
     }
+  };
+
+  const actBulk = async (
+    status: "verified" | "needs_revision" | "rejected"
+  ) => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/locations/verify-bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedIds, status }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setNotice({
+          type: "error",
+          text: json.error || "Gagal memproses verifikasi massal.",
+        });
+        return;
+      }
+      const count = json.data?.updated ?? selectedIds.length;
+      setNotice({
+        type: "success",
+        text: `Berhasil memperbarui ${count} lokasi secara massal.`,
+      });
+      await load();
+    } catch {
+      setNotice({
+        type: "error",
+        text: "Terjadi kesalahan jaringan saat memproses verifikasi massal.",
+      });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const allSelected =
+    rows.length > 0 && rows.every((r) => selectedIds.includes(r.id));
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(rows.map((r) => r.id));
+    }
+  };
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
   return (
@@ -118,12 +214,81 @@ export default function AntrianVerifikasiPage() {
         />
       </div>
 
+      {/* Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-emerald-500/40 bg-emerald-500/10 px-4 py-3">
+          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            {selectedIds.length} lokasi dipilih
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => actBulk("verified")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Setujui Massal ({selectedIds.length})
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => actBulk("needs_revision")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500/20 px-3 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-500/30 dark:text-orange-300 disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Revisi Massal
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => actBulk("rejected")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-500/30 dark:text-red-300 disabled:opacity-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              Tolak Massal
+            </button>
+          </div>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          className={`flex items-center gap-2 rounded-[12px] border px-4 py-3 text-xs font-medium ${
+            notice.type === "success"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+          }`}
+        >
+          {notice.type === "success" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+          )}
+          {notice.text}
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)]">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="border-b border-[var(--border-color)] bg-[var(--table-header-bg)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <tr>
-                <th className="w-12 px-4 py-3 text-center">No</th>
+                <th className="w-10 px-4 py-3 text-center">
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    title="Pilih semua di halaman ini"
+                    className="text-[var(--text-muted)] hover:text-emerald-500"
+                  >
+                    {allSelected ? (
+                      <CheckSquare className="h-4 w-4 text-emerald-500" />
+                    ) : (
+                      <Square className="h-4 w-4" />
+                    )}
+                  </button>
+                </th>
+                <th className="w-12 px-2 py-3 text-center">No</th>
                 <th className="px-4 py-3">Lokasi</th>
                 <th className="px-4 py-3">Segmen</th>
                 <th className="px-4 py-3">Wilayah</th>
@@ -134,14 +299,20 @@ export default function AntrianVerifikasiPage() {
             <tbody className="divide-y divide-[var(--table-border)]">
               {loading && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">
+                  <td
+                    colSpan={7}
+                    className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
+                  >
                     Memuat antrian verifikasi...
                   </td>
                 </tr>
               )}
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">
+                  <td
+                    colSpan={7}
+                    className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
+                  >
                     Antrian verifikasi kosong. Semua data pending sudah diproses.
                   </td>
                 </tr>
@@ -152,15 +323,32 @@ export default function AntrianVerifikasiPage() {
                     label: r.status,
                     className: "bg-slate-500/15 text-slate-500",
                   };
+                  const checked = selectedIds.includes(r.id);
                   return (
                     <tr key={r.id} className="hover:bg-[var(--bg-hover)]">
-                      <td className="px-4 py-3 text-center text-xs text-[var(--text-dim)]">
+                      <td className="px-4 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectRow(r.id)}
+                          className="text-[var(--text-muted)] hover:text-emerald-500"
+                        >
+                          {checked ? (
+                            <CheckSquare className="h-4 w-4 text-emerald-500" />
+                          ) : (
+                            <Square className="h-4 w-4" />
+                          )}
+                        </button>
+                      </td>
+                      <td className="px-2 py-3 text-center text-xs text-[var(--text-dim)]">
                         {(page - 1) * pageSize + idx + 1}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[var(--heading-text)]">
+                        <Link
+                          href={`/lokasi/${r.id}`}
+                          className="font-semibold text-[var(--heading-text)] hover:text-emerald-500"
+                        >
                           {r.name}
-                        </div>
+                        </Link>
                         {r.lat && r.lng && (
                           <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[var(--text-dim)]">
                             <MapPin className="h-3 w-3" />
@@ -185,27 +373,27 @@ export default function AntrianVerifikasiPage() {
                         <div className="flex justify-end gap-1.5">
                           <button
                             type="button"
-                            disabled={busyId === r.id}
+                            disabled={busyId === r.id || bulkBusy}
                             onClick={() => act(r.id, "verified")}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/30 disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/30 disabled:opacity-40 dark:text-emerald-400"
                           >
                             <Check className="h-3.5 w-3.5" />
                             Setujui
                           </button>
                           <button
                             type="button"
-                            disabled={busyId === r.id}
+                            disabled={busyId === r.id || bulkBusy}
                             onClick={() => act(r.id, "needs_revision")}
-                            className="inline-flex items-center gap-1 rounded-lg bg-orange-500/20 px-2.5 py-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-500/30 disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-lg bg-orange-500/20 px-2.5 py-1.5 text-xs font-semibold text-orange-600 hover:bg-orange-500/30 disabled:opacity-40 dark:text-orange-400"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                             Revisi
                           </button>
                           <button
                             type="button"
-                            disabled={busyId === r.id}
+                            disabled={busyId === r.id || bulkBusy}
                             onClick={() => act(r.id, "rejected")}
-                            className="inline-flex items-center gap-1 rounded-lg bg-red-500/20 px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/30 disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-lg bg-red-500/20 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-500/30 disabled:opacity-40 dark:text-red-400"
                           >
                             <X className="h-3.5 w-3.5" />
                             Tolak

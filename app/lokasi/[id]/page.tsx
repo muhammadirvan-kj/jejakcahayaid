@@ -243,12 +243,11 @@ export default async function LocationDetailPage({
               Atribut &amp; Field Dinamis ({fields.length})
             </h3>
           </div>
-          {location.type === "mosque" && (
-            <InlineMarkingEditor
-              locationId={String(location.id)}
-              initialLevel={levelField?.value_text}
-            />
-          )}
+          <InlineMarkingEditor
+            locationId={String(location.id)}
+            locationType={location.type}
+            initialLevel={levelField?.value_text}
+          />
         </div>
 
         {fields.length === 0 ? (

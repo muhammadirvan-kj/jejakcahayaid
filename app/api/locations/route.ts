@@ -87,6 +87,7 @@ const createLocationSchema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v ? v : null)),
+  auto_verify: z.boolean().optional().default(false),
   dynamic_values: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
@@ -135,6 +136,13 @@ export async function POST(req: NextRequest) {
 
     assertRegionScope(user, parsed.region_code);
 
+    const canAutoVerify =
+      parsed.auto_verify &&
+      (user.role === "superadmin" ||
+        user.role === "admin_nasional" ||
+        user.role === "admin_provinsi" ||
+        user.role === "admin_kabkota");
+
     const locationId = await createLocation({
       regionCode: parsed.region_code,
       type: parsed.type,
@@ -145,6 +153,7 @@ export async function POST(req: NextRequest) {
       phone: parsed.phone,
       description: parsed.description,
       userEmail: user.email,
+      autoVerify: canAutoVerify,
       dynamicValues: parsed.dynamic_values,
     });
 

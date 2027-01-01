@@ -1,9 +1,36 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { CheckCircle2, Save } from "lucide-react";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
+
+const MapLocationPicker = dynamic(
+  () => import("@/components/map/MapLocationPicker"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center rounded-[12px] border border-[var(--border-color)] bg-[var(--input-bg)] text-xs text-[var(--text-muted)]">
+        Memuat peta interaktif...
+      </div>
+    ),
+  }
+);
+
+function normalizeOpts(
+  opts: Array<string | { value: string; label?: string }> | null | undefined
+): { value: string; label: string }[] {
+  if (!Array.isArray(opts)) return [];
+  return opts
+    .map((o) =>
+      typeof o === "string"
+        ? { value: o, label: o }
+        : { value: String(o.value ?? ""), label: String(o.label ?? o.value ?? "") }
+    )
+    .filter((o) => o.value !== "");
+}
 
 interface RegionOption {
   code: string;
@@ -16,7 +43,7 @@ interface FieldDef {
   label: string;
   field_type: string;
   applies_to: string[];
-  options: string[] | null;
+  options: Array<string | { value: string; label?: string }> | null;
   group_label: string | null;
   is_active: boolean;
 }
@@ -38,7 +65,8 @@ export default function TambahLokasiPage() {
   const [kecCode, setKecCode] = useState("");
 
   const [fields, setFields] = useState<FieldDef[]>([]);
-  const [dynValues, setDynValues] = useState<Record<string, string>>({});
+  const [dynValues, setDynValues] = useState<Record<string, unknown>>({});
+  const [autoVerify, setAutoVerify] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -105,6 +133,7 @@ export default function TambahLokasiPage() {
           lat: lat.trim(),
           lng: lng.trim(),
           description: description.trim(),
+          auto_verify: autoVerify,
           dynamic_values: dynValues,
         }),
       });
@@ -216,27 +245,20 @@ export default function TambahLokasiPage() {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-                Latitude (opsional)
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-semibold text-[var(--text-muted)]">
+                Titik Lokasi di Peta (Cari Alamat / Klik Peta / Geser Pin)
               </label>
-              <input
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                placeholder="-7.020110"
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-                Longitude (opsional)
-              </label>
-              <input
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                placeholder="107.528790"
-                className={inputClass}
+              <MapLocationPicker
+                lat={lat}
+                lng={lng}
+                onChange={(newLat, newLng, suggestedAddr) => {
+                  setLat(newLat);
+                  setLng(newLng);
+                  if (suggestedAddr && !address.trim()) {
+                    setAddress(suggestedAddr);
+                  }
+                }}
               />
             </div>
 
@@ -285,63 +307,76 @@ export default function TambahLokasiPage() {
               Field Khusus {ENTITY_CONFIG[type].label} ({activeFields.length})
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              {activeFields.map((f) => (
-                <div key={f.id}>
-                  <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-                    {f.label}
-                  </label>
-                  {f.field_type === "select" && Array.isArray(f.options) ? (
-                    <SearchableSelect
-                      value={dynValues[f.key] ?? ""}
-                      onChange={(v) =>
-                        setDynValues((prev) => ({
-                          ...prev,
-                          [f.key]: v,
-                        }))
-                      }
-                      options={[
-                        { value: "", label: "— Pilih —" },
-                        ...f.options.map((opt) => ({ value: opt, label: opt })),
-                      ]}
-                      placeholder="— Pilih —"
-                    />
-                  ) : f.field_type === "boolean" ? (
-                    <SearchableSelect
-                      value={dynValues[f.key] ?? ""}
-                      onChange={(v) =>
-                        setDynValues((prev) => ({
-                          ...prev,
-                          [f.key]: v,
-                        }))
-                      }
-                      options={[
-                        { value: "", label: "— Pilih —" },
-                        { value: "true", label: "Ya" },
-                        { value: "false", label: "Tidak" },
-                      ]}
-                      placeholder="— Pilih —"
-                    />
-                  ) : (
-                    <input
-                      type={
-                        f.field_type === "number" || f.field_type === "integer"
-                          ? "number"
-                          : f.field_type === "date"
-                          ? "date"
-                          : "text"
-                      }
-                      value={dynValues[f.key] ?? ""}
-                      onChange={(e) =>
-                        setDynValues((prev) => ({
-                          ...prev,
-                          [f.key]: e.target.value,
-                        }))
-                      }
-                      className={inputClass}
-                    />
-                  )}
-                </div>
-              ))}
+              {activeFields.map((f) => {
+                const opts = normalizeOpts(f.options);
+                const curVal = dynValues[f.key];
+                return (
+                  <div key={f.id}>
+                    <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
+                      {f.label}
+                    </label>
+                    {f.field_type === "select" ? (
+                      <SearchableSelect
+                        value={typeof curVal === "string" ? curVal : ""}
+                        onChange={(v) =>
+                          setDynValues((prev) => ({
+                            ...prev,
+                            [f.key]: v,
+                          }))
+                        }
+                        options={[{ value: "", label: "— Pilih —" }, ...opts]}
+                        placeholder="— Pilih —"
+                      />
+                    ) : f.field_type === "multiselect" ? (
+                      <MultiCheckSelect
+                        values={Array.isArray(curVal) ? curVal.map(String) : []}
+                        onChange={(vals) =>
+                          setDynValues((prev) => ({
+                            ...prev,
+                            [f.key]: vals,
+                          }))
+                        }
+                        options={opts}
+                        placeholder={`Pilih ${f.label}...`}
+                      />
+                    ) : f.field_type === "boolean" ? (
+                      <SearchableSelect
+                        value={typeof curVal === "string" ? curVal : ""}
+                        onChange={(v) =>
+                          setDynValues((prev) => ({
+                            ...prev,
+                            [f.key]: v,
+                          }))
+                        }
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          { value: "true", label: "Ya" },
+                          { value: "false", label: "Tidak" },
+                        ]}
+                        placeholder="— Pilih —"
+                      />
+                    ) : (
+                      <input
+                        type={
+                          f.field_type === "number" || f.field_type === "integer"
+                            ? "number"
+                            : f.field_type === "date"
+                              ? "date"
+                              : "text"
+                        }
+                        value={typeof curVal === "string" ? curVal : ""}
+                        onChange={(e) =>
+                          setDynValues((prev) => ({
+                            ...prev,
+                            [f.key]: e.target.value,
+                          }))
+                        }
+                        className={inputClass}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -353,11 +388,23 @@ export default function TambahLokasiPage() {
           <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-400">
             Simpan Kontribusi
           </h3>
-          <p className="text-xs text-[var(--text-muted)]">
-            Data yang disimpan masuk ke tabel <code>locations</code> dengan
-            status <strong>pending</strong> agar bisa ditinjau di{" "}
-            <strong>Antrian Verifikasi</strong>.
-          </p>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-3">
+            <input
+              type="checkbox"
+              checked={autoVerify}
+              onChange={(e) => setAutoVerify(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-emerald-500"
+            />
+            <div className="text-xs">
+              <div className="font-semibold text-[var(--heading-text)]">
+                Langsung Terverifikasi (Tanpa Antrian)
+              </div>
+              <div className="mt-0.5 text-[var(--text-muted)]">
+                Lokasi langsung tampil aktif di Direktori &amp; Peta tanpa perlu
+                persetujuan ulang.
+              </div>
+            </div>
+          </label>
 
           {error && (
             <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400">
@@ -369,7 +416,8 @@ export default function TambahLokasiPage() {
             <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-400">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
-                Berhasil disimpan dengan ID <strong>#{successId}</strong> (status: pending).
+                Berhasil disimpan dengan ID <strong>#{successId}</strong> (status:{" "}
+                {autoVerify ? "verified" : "pending"}).
               </div>
             </div>
           )}
@@ -380,7 +428,11 @@ export default function TambahLokasiPage() {
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-gradient-to-r from-[#10B981] to-[#059669] text-sm font-semibold text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)] disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
-            {submitting ? "Menyimpan..." : "Simpan ke Antrian Verifikasi"}
+            {submitting
+              ? "Menyimpan..."
+              : autoVerify
+                ? "Simpan & Langsung Terbitkan"
+                : "Simpan ke Antrian Verifikasi"}
           </button>
         </div>
       </div>

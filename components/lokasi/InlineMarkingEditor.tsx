@@ -2,44 +2,61 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Layers, Pencil, Save, X } from "lucide-react";
+import { CheckCircle2, Pencil, Save, SlidersHorizontal, X } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
 
-const LEVEL_OPTIONS = [
-  { value: "", label: "Belum ditandai" },
-  { value: "level_0", label: "Level 0 — Pemula" },
-  { value: "level_1", label: "Level 1 — Dasar" },
-  { value: "level_2", label: "Level 2 — Berkembang" },
-  { value: "level_3", label: "Level 3 — Mandiri" },
-  { value: "level_4", label: "Level 4 — Unggul / Percontohan" },
-];
+interface FieldDef {
+  id: string;
+  key: string;
+  label: string;
+  field_type: string;
+  is_active: boolean;
+  applies_to: string[] | null;
+  options: Array<string | { value: string; label?: string }> | null;
+  group_label: string | null;
+}
 
-const IPMI_DIMENSIONS = [
-  { key: "ipmi_kelembagaan", label: "Kelembagaan", weight: 0.15 },
-  { key: "ipmi_sdm", label: "SDM & Pengurus", weight: 0.15 },
-  { key: "ipmi_dakwah", label: "Dakwah & Pendidikan", weight: 0.15 },
-  { key: "ipmi_jamaah", label: "Jamaah & Pelayanan", weight: 0.1 },
-  { key: "ipmi_sosial", label: "Sosial & Kemasyarakatan", weight: 0.1 },
-  { key: "ipmi_ekonomi", label: "Ekonomi & Pemberdayaan", weight: 0.15 },
-  { key: "ipmi_aset", label: "Aset & Fasilitas", weight: 0.1 },
-  { key: "ipmi_digitalisasi", label: "Digitalisasi & Informasi", weight: 0.1 },
-];
+const IPMI_WEIGHTS: Record<string, number> = {
+  ipmi_kelembagaan: 0.15,
+  ipmi_sdm: 0.15,
+  ipmi_dakwah: 0.15,
+  ipmi_jamaah: 0.1,
+  ipmi_sosial: 0.1,
+  ipmi_ekonomi: 0.15,
+  ipmi_aset: 0.1,
+  ipmi_digitalisasi: 0.1,
+};
+
+function normalizeOptions(
+  opts: FieldDef["options"]
+): { value: string; label: string }[] {
+  if (!Array.isArray(opts)) return [];
+  return opts
+    .map((o) =>
+      typeof o === "string"
+        ? { value: o, label: o }
+        : { value: String(o.value ?? ""), label: String(o.label ?? o.value ?? "") }
+    )
+    .filter((o) => o.value !== "");
+}
 
 interface InlineMarkingEditorProps {
   locationId: string;
+  locationType?: string;
   initialLevel?: string | null;
 }
 
 export function InlineMarkingEditor({
   locationId,
-  initialLevel,
+  locationType = "mosque",
 }: InlineMarkingEditorProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [level, setLevel] = useState(initialLevel || "");
-  const [ipmi, setIpmi] = useState<Record<string, string>>({});
+  const [fieldDefs, setFieldDefs] = useState<FieldDef[]>([]);
+  const [values, setValues] = useState<Record<string, unknown>>({});
   const [notice, setNotice] = useState<{
     type: "success" | "error";
     text: string;
@@ -50,73 +67,89 @@ export function InlineMarkingEditor({
     let active = true;
     setLoading(true);
     setNotice(null);
-    fetch(`/api/marking/${locationId}`)
-      .then((res) => res.json())
-      .then((json) => {
+
+    Promise.all([
+      fetch("/api/fields").then((r) => r.json()),
+      fetch(`/api/marking/${locationId}`).then((r) => r.json()),
+    ])
+      .then(([fieldsJson, valsJson]) => {
         if (!active) return;
-        const vals = (json.values ?? {}) as Record<string, unknown>;
-        if (typeof vals.level_masjid === "string") {
-          setLevel(vals.level_masjid);
-        }
-        const nextIpmi: Record<string, string> = {};
-        for (const dim of IPMI_DIMENSIONS) {
-          const v = vals[dim.key];
-          if (v !== null && v !== undefined && v !== "") {
-            nextIpmi[dim.key] = String(v);
-          }
-        }
-        setIpmi(nextIpmi);
+        const allDefs: FieldDef[] = fieldsJson.data ?? [];
+        const segDefs = allDefs.filter(
+          (f) =>
+            f.is_active &&
+            f.key !== "skor_ipmi_total" &&
+            (!f.applies_to ||
+              f.applies_to.length === 0 ||
+              f.applies_to.includes(locationType))
+        );
+        setFieldDefs(segDefs);
+        setValues((valsJson.values ?? {}) as Record<string, unknown>);
       })
       .catch(() => {
         if (active) {
           setNotice({
             type: "error",
-            text: "Gagal memuat nilai Level/IPMI saat ini.",
+            text: "Gagal memuat daftar field dinamis lokasi ini.",
           });
         }
       })
       .finally(() => {
         if (active) setLoading(false);
       });
+
     return () => {
       active = false;
     };
-  }, [open, locationId]);
+  }, [open, locationId, locationType]);
 
-  const previewScore = useMemo(() => {
+  const grouped = useMemo(() => {
+    const map = new Map<string, FieldDef[]>();
+    for (const f of fieldDefs) {
+      const g = f.group_label || "Umum";
+      if (!map.has(g)) map.set(g, []);
+      map.get(g)!.push(f);
+    }
+    return Array.from(map.entries());
+  }, [fieldDefs]);
+
+  const previewIpmiScore = useMemo(() => {
     let sum = 0;
     let hasAny = false;
-    for (const dim of IPMI_DIMENSIONS) {
-      const raw = ipmi[dim.key];
-      if (raw !== undefined && raw !== "") {
+    for (const [k, w] of Object.entries(IPMI_WEIGHTS)) {
+      const raw = values[k];
+      if (raw !== undefined && raw !== null && raw !== "") {
         const num = Number(raw);
         if (Number.isFinite(num)) {
-          sum += Math.min(Math.max(num, 0), 100) * dim.weight;
+          sum += Math.min(Math.max(num, 0), 100) * w;
           hasAny = true;
         }
       }
     }
     return hasAny ? Math.round(sum * 10) / 10 : null;
-  }, [ipmi]);
+  }, [values]);
+
+  const setVal = (key: string, val: unknown) => {
+    setValues((prev) => ({ ...prev, [key]: val }));
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setNotice(null);
     try {
-      const values: Record<string, unknown> = {};
-      if (level) values.level_masjid = level;
-      for (const dim of IPMI_DIMENSIONS) {
-        const raw = ipmi[dim.key];
-        if (raw !== undefined && raw !== "") {
-          values[dim.key] = Math.min(Math.max(Number(raw) || 0, 0), 100);
-        }
+      const payload: Record<string, unknown> = {};
+      for (const f of fieldDefs) {
+        const v = values[f.key];
+        if (v === undefined || v === null || v === "") continue;
+        if (Array.isArray(v) && v.length === 0) continue;
+        payload[f.key] = v;
       }
 
-      if (Object.keys(values).length === 0) {
+      if (Object.keys(payload).length === 0) {
         setNotice({
           type: "error",
-          text: "Pilih Level Masjid atau isi minimal 1 dimensi IPMI terlebih dahulu.",
+          text: "Isi minimal 1 atribut/field terlebih dahulu.",
         });
         return;
       }
@@ -124,20 +157,20 @@ export function InlineMarkingEditor({
       const res = await fetch(`/api/marking/${locationId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ values }),
+        body: JSON.stringify({ values: payload }),
       });
       const json = await res.json();
       if (!res.ok) {
         setNotice({
           type: "error",
-          text: json.error || "Gagal menyimpan perubahan Level/IPMI.",
+          text: json.error || "Gagal menyimpan perubahan atribut.",
         });
         return;
       }
 
       setNotice({
         type: "success",
-        text: "Level & skor IPMI berhasil diperbarui untuk lokasi ini.",
+        text: "Seluruh perubahan atribut & field dinamis berhasil disimpan.",
       });
       router.refresh();
       setTimeout(() => {
@@ -162,7 +195,7 @@ export function InlineMarkingEditor({
         className="inline-flex items-center gap-1.5 rounded-[10px] border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-600 transition hover:bg-emerald-500/20 dark:text-emerald-400"
       >
         <Pencil className="h-3.5 w-3.5" />
-        Ubah Level / IPMI
+        Ubah Atribut &amp; Field Dinamis
       </button>
     );
   }
@@ -170,77 +203,162 @@ export function InlineMarkingEditor({
   return (
     <form
       onSubmit={handleSave}
-      className="mt-4 w-full space-y-4 rounded-[12px] border border-emerald-500/40 bg-[var(--bg-card-subtle)] p-4"
+      className="mt-4 w-full space-y-5 rounded-[12px] border border-emerald-500/40 bg-[var(--bg-card-subtle)] p-4"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-emerald-600 dark:text-emerald-400">
-          <Layers className="h-4 w-4" />
-          Ubah Level Masjid &amp; Skor IPMI Langsung
+          <SlidersHorizontal className="h-4 w-4" />
+          Edit Semua Atribut &amp; Field Dinamis ({fieldDefs.length} field)
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
-          title="Tutup"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-3">
+          {locationType === "mosque" && previewIpmiScore !== null && (
+            <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-600 dark:text-sky-400">
+              Estimasi IPMI: {previewIpmiScore} / 100
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+            title="Tutup"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {loading ? (
-        <div className="py-4 text-center text-xs text-[var(--text-muted)]">
-          Memuat data Level &amp; IPMI...
+        <div className="py-6 text-center text-xs text-[var(--text-muted)]">
+          Memuat seluruh field dinamis...
         </div>
       ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-                Level Masjid
-              </label>
-              <SearchableSelect
-                value={level}
-                onChange={setLevel}
-                options={LEVEL_OPTIONS}
-                placeholder="Pilih Level Masjid"
-              />
-            </div>
-            <div className="flex flex-col justify-center rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-2">
-              <div className="text-[11px] font-semibold uppercase text-sky-600 dark:text-sky-400">
-                Estimasi Skor IPMI Total
+        <div className="space-y-5">
+          {grouped.map(([groupName, items]) => (
+            <div key={groupName} className="space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
+                {groupName}
               </div>
-              <div className="font-[family-name:var(--font-cabin)] text-xl font-bold text-[var(--heading-text)]">
-                {previewScore !== null ? `${previewScore} / 100` : "—"}
-              </div>
-            </div>
-          </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {items.map((f) => {
+                  const rawVal = values[f.key];
+                  if (f.field_type === "select") {
+                    const opts = normalizeOptions(f.options);
+                    return (
+                      <div key={f.key}>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                          {f.label}
+                        </label>
+                        <SearchableSelect
+                          value={
+                            rawVal !== undefined && rawVal !== null
+                              ? String(rawVal)
+                              : ""
+                          }
+                          onChange={(v) => setVal(f.key, v)}
+                          options={[
+                            { value: "", label: `Pilih ${f.label}` },
+                            ...opts,
+                          ]}
+                          placeholder={`Pilih ${f.label}`}
+                        />
+                      </div>
+                    );
+                  }
 
-          <div>
-            <div className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
-              8 Dimensi IPMI (Opsional, skala 0–100)
+                  if (f.field_type === "multiselect") {
+                    const opts = normalizeOptions(f.options);
+                    const arr = Array.isArray(rawVal)
+                      ? rawVal.map(String)
+                      : typeof rawVal === "string" && rawVal
+                        ? rawVal.split(",").map((s) => s.trim()).filter(Boolean)
+                        : [];
+                    return (
+                      <div key={f.key}>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                          {f.label} (Multi-Ceklis)
+                        </label>
+                        <MultiCheckSelect
+                          values={arr}
+                          onChange={(vals) => setVal(f.key, vals)}
+                          options={opts}
+                          placeholder={`Pilih ${f.label}...`}
+                        />
+                      </div>
+                    );
+                  }
+
+                  if (f.field_type === "boolean") {
+                    const strBool =
+                      rawVal === true || rawVal === "true"
+                        ? "true"
+                        : rawVal === false || rawVal === "false"
+                          ? "false"
+                          : "";
+                    return (
+                      <div key={f.key}>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                          {f.label}
+                        </label>
+                        <SearchableSelect
+                          value={strBool}
+                          onChange={(v) =>
+                            setVal(f.key, v === "" ? "" : v === "true")
+                          }
+                          options={[
+                            { value: "", label: "Belum diisi" },
+                            { value: "true", label: "Ya" },
+                            { value: "false", label: "Tidak" },
+                          ]}
+                          placeholder="Belum diisi"
+                        />
+                      </div>
+                    );
+                  }
+
+                  if (f.field_type === "number" || f.field_type === "integer") {
+                    return (
+                      <div key={f.key}>
+                        <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                          {f.label}
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={
+                            rawVal !== undefined && rawVal !== null
+                              ? String(rawVal)
+                              : ""
+                          }
+                          onChange={(e) => setVal(f.key, e.target.value)}
+                          placeholder="0"
+                          className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div key={f.key}>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                        {f.label}
+                      </label>
+                      <input
+                        type={f.field_type === "date" ? "date" : "text"}
+                        value={
+                          rawVal !== undefined && rawVal !== null
+                            ? String(rawVal)
+                            : ""
+                        }
+                        onChange={(e) => setVal(f.key, e.target.value)}
+                        placeholder={`Isi ${f.label.toLowerCase()}...`}
+                        className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {IPMI_DIMENSIONS.map((dim) => (
-                <div key={dim.key}>
-                  <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
-                    {dim.label} ({Math.round(dim.weight * 100)}%)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="any"
-                    placeholder="0–100"
-                    value={ipmi[dim.key] ?? ""}
-                    onChange={(e) =>
-                      setIpmi((prev) => ({ ...prev, [dim.key]: e.target.value }))
-                    }
-                    className="h-9 w-full rounded-lg border border-[var(--border-color)] bg-[var(--input-bg)] px-2.5 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
+          ))}
 
           {notice && (
             <div
@@ -257,14 +375,14 @@ export function InlineMarkingEditor({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-color)] pt-3">
             <button
               type="submit"
               disabled={saving}
               className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-gradient-to-r from-[#10B981] to-[#059669] px-4 text-xs font-semibold text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)] disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" />
-              {saving ? "Menyimpan..." : "Simpan Level & IPMI"}
+              {saving ? "Menyimpan..." : "Simpan Semua Perubahan"}
             </button>
             <button
               type="button"
@@ -274,7 +392,7 @@ export function InlineMarkingEditor({
               Batal
             </button>
           </div>
-        </>
+        </div>
       )}
     </form>
   );
