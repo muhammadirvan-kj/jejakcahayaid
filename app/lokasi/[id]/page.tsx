@@ -17,6 +17,7 @@ import {
   type LocationType,
 } from "@/lib/constants";
 import { InlineMarkingEditor } from "@/components/lokasi/InlineMarkingEditor";
+import { InlineCoordEditor } from "@/components/lokasi/InlineCoordEditor";
 import { resolveImageUrl } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -193,6 +194,16 @@ export default async function LocationDetailPage({
               {location.region_code}
             </strong>
           </div>
+        </div>
+
+        <div className="mt-4">
+          <InlineCoordEditor
+            locationId={location.id}
+            regionCode={location.region_code}
+            initialLat={location.lat}
+            initialLng={location.lng}
+            initialAddress={location.address}
+          />
         </div>
 
         {location.description && (

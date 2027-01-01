@@ -1,5 +1,6 @@
 import "server-only";
 import { query } from "@/lib/db";
+import { validateCoordinate } from "@/lib/geo";
 
 export type DynamicFieldFilterValue =
   | string
@@ -531,6 +532,10 @@ export async function listMapPoints(input: {
     ),
   ]);
 
+  const validRows = pointsRes.rows.filter(
+    (p) => validateCoordinate(p.region_code, p.lat, p.lng).valid
+  );
+
   const summary = summaryRes.rows[0] ?? {
     total: 0,
     exact: 0,
@@ -539,7 +544,7 @@ export async function listMapPoints(input: {
   };
 
   return {
-    rows: pointsRes.rows,
+    rows: validRows,
     summary,
   };
 }

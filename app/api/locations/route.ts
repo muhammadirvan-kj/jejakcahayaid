@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { assertRegionScope } from "@/lib/permissions";
-import { handleApiError } from "@/lib/api-response";
+import { apiError, handleApiError } from "@/lib/api-response";
+import { validateCoordinate } from "@/lib/geo";
 import {
   createLocation,
   listLocations,
@@ -135,6 +136,19 @@ export async function POST(req: NextRequest) {
     const parsed = createLocationSchema.parse(body);
 
     assertRegionScope(user, parsed.region_code);
+
+    const coordCheck = validateCoordinate(
+      parsed.region_code,
+      parsed.lat,
+      parsed.lng
+    );
+    if (!coordCheck.valid) {
+      return apiError(
+        "VALIDATION_ERROR",
+        coordCheck.reason || "Koordinat berada di luar batas wilayah provinsi.",
+        400
+      );
+    }
 
     const canAutoVerify =
       parsed.auto_verify &&

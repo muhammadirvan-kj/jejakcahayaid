@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { assertRegionScope } from "@/lib/permissions";
 import { apiError, handleApiError } from "@/lib/api-response";
+import { validateCoordinate } from "@/lib/geo";
 import {
   deleteLocation,
   getLocationRegionCode,
@@ -59,6 +60,17 @@ export async function PATCH(
       return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
     }
     assertRegionScope(user, regionCode);
+
+    if (parsed.lat !== undefined || parsed.lng !== undefined) {
+      const coordCheck = validateCoordinate(regionCode, parsed.lat, parsed.lng);
+      if (!coordCheck.valid) {
+        return apiError(
+          "VALIDATION_ERROR",
+          coordCheck.reason || "Koordinat berada di luar batas wilayah provinsi.",
+          400
+        );
+      }
+    }
 
     const updated = await updateLocation(id, parsed);
     if (!updated) {
