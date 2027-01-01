@@ -18,6 +18,7 @@ Breakdown eksekusi bertahap. Setiap fase = satu PR (kecuali disebut lain), di-me
 - [x] `AGENTS.md` aturan proyek, `README.md`, `.env.example`.
 - [x] Dataset wilayah siap seed: `db/seed/data/regions.csv.gz` (91.599 baris, Kepmendagri 2025) + alias SIMAS + `scripts/regions/build-dataset.mjs`.
 - [x] Analisis data awal masjid SIMAS + hasil pemetaan 320.293 baris ke kode wilayah (`docs/masjid-simas.md`).
+- [x] Konsep tambahan 1 Jan 2027: field dinamis (`docs/dynamic-fields.md`), OKR & leaderboard (`docs/okr.md`), akun Workspace (`docs/akun-workspace.md` + `db/seed/data/workspace-accounts.csv` 110 akun), sinkronisasi brief pimpinan (`docs/brief-pimpinan.md`); ADR-0010…0013.
 
 ---
 
@@ -27,15 +28,15 @@ Breakdown eksekusi bertahap. Setiap fase = satu PR (kecuali disebut lain), di-me
 - [ ] Tambah dependencies (runtime & dev) sesuai `docs/trd.md` §2; rapikan `package.json` scripts (`typecheck`, `test`, `db:generate`, `db:migrate`, `db:seed`).
 - [ ] `lib/env.ts` — validasi env server (zod), gagal cepat bila env wajib kosong.
 - [ ] `db/client.ts` — `neon(DATABASE_URL)` + `import "server-only"`.
-- [ ] `db/schema.ts` — seluruh tabel & index di `docs/erd.md` (regions, users, otp_codes, sessions, login_rate_limits, locations, location_affiliations, location_photos, location_attributes, verification_logs, activity_logs, ai_bi_sessions, notifications) + CHECK constraint 6 tipe.
+- [ ] `db/schema.ts` — seluruh tabel & index di `docs/erd.md` (regions, users, otp_codes, sessions, login_rate_limits, locations, location_affiliations, location_photos, location_attributes, field_definitions, location_field_values, okr_periods, okr_objectives, okr_key_results, okr_kr_breakdowns, okr_progress, verification_logs, activity_logs, ai_bi_sessions, notifications) + CHECK constraint 6 tipe + enum field/OKR. **Buat tabel field dinamis & OKR sejak awal** agar tidak perlu migrasi susulan saat PR-11/PR-12.
 - [ ] `drizzle.config.ts`; `npm run db:generate` → review `db/migrations/0000_*.sql`.
-- [ ] `db/migrations/` tambahan (SQL manual via drizzle `generate --custom` atau file SQL): role `ai_readonly`, materialized view `mv_stats_kecamatan` + unique index, trigger/`updated_at` bila dipilih.
-- [ ] `db/seed/regions.ts` — baca **`db/seed/data/regions.csv.gz`** (sudah dibundel: 38 provinsi, 514 kab/kota, 7.285 kecamatan, 83.762 desa/kelurahan = 91.599 baris; Kepmendagri 300.2.2-2430/2025 via `cahyadsn/wilayah`, MIT), batch `UNNEST` 5.000 + `ON CONFLICT (code) DO UPDATE`; `db/seed/users.ts` — superadmin dari `SEED_SUPERADMIN_EMAIL`; `db/seed/index.ts`. Tabel `regions` PK = `code` (tanpa `id`). Ikut buat tabel staging `simas_masjid` di migrasi (kosong; diisi PR-9).
+- [ ] `db/migrations/` tambahan (SQL manual via drizzle `generate --custom` atau file SQL): role `ai_readonly`, materialized view `mv_stats_kecamatan` + `mv_okr_leaderboard` + unique index masing-masing, trigger/`updated_at` bila dipilih.
+- [ ] `db/seed/regions.ts` — baca **`db/seed/data/regions.csv.gz`** (sudah dibundel: 38 provinsi, 514 kab/kota, 7.285 kecamatan, 83.762 desa/kelurahan = 91.599 baris; Kepmendagri 300.2.2-2430/2025 via `cahyadsn/wilayah`, MIT), batch `UNNEST` 5.000 + `ON CONFLICT (code) DO UPDATE`; `db/seed/users.ts` — baca **`db/seed/data/workspace-accounts.csv`** (110 akun: 38 `admin_provinsi`, 65 `admin_kabkota` Jabar+Jatim, 7 `superadmin`; `ON CONFLICT (email)` tidak mengaktifkan ulang akun nonaktif) dengan fallback `SEED_SUPERADMIN_EMAIL`; `db/seed/index.ts`. Tabel `regions` PK = `code` (tanpa `id`). Ikut buat tabel staging `simas_masjid` di migrasi (kosong; diisi PR-9).
 - [ ] ESLint rule `no-restricted-imports` untuk `drizzle-orm` di `app/`, `components/`, `lib/` (kecuali yang diizinkan) + script cek opsional.
 - [ ] Jalankan `npm run db:migrate` dan `npm run db:seed` ke Neon (branch test dulu → `main`).
 - [ ] `.env.example` & README diperbarui.
 
-**Acceptance:** `regions` berisi **91.599 baris** (38 level 1, 514 level 2, 7.285 level 3, 83.762 level 4; 38 provinsi punya `lat/lng`); tidak ada `parent_code` yatim; `db:seed` dua kali berturut-turut tidak error/duplikat; `db/queries/regions.ts` contoh `listChildRegions` mengembalikan data (mis. anak `34.04` = 17 kecamatan); `simas_masjid` kosong siap dipakai; build lulus.
+**Acceptance:** `regions` berisi **91.599 baris** (38 level 1, 514 level 2, 7.285 level 3, 83.762 level 4; 38 provinsi punya `lat/lng`); `users` berisi **110 baris** (38 `admin_provinsi`, 65 `admin_kabkota`, 7 `superadmin`; semua `region_code` valid); tidak ada `parent_code` yatim; `db:seed` dua kali berturut-turut tidak error/duplikat; `db/queries/regions.ts` contoh `listChildRegions` mengembalikan data (mis. anak `34.04` = 17 kecamatan); `simas_masjid` kosong siap dipakai; build lulus.
 
 ---
 
@@ -53,7 +54,7 @@ Breakdown eksekusi bertahap. Setiap fase = satu PR (kecuali disebut lain), di-me
 - [ ] Rate limit OTP (tabel `login_rate_limits`) + cleanup helper.
 - [ ] Tambah env `OTP_SECRET`, `RESEND_FROM` di Vercel; pembersihan OTP/sesi kedaluwarsa dilakukan **lazy** saat query auth (cron cleanup opsional, bukan syarat). `CRON_SECRET` hanya disiapkan bila nanti memakai cron.
 
-**Acceptance:** login dengan email terdaftar mengirim OTP & berhasil membuat sesi; email tidak terdaftar mendapat respons 200 identik tanpa email; 6 percobaan salah → 429; akses `/peta/masjid` tanpa sesi → `/login`; `curl -I` menunjukkan `X-Robots-Tag`; `/robots.txt` `Disallow: /`.
+**Acceptance:** login dengan email terdaftar mengirim OTP & berhasil membuat sesi; email tidak terdaftar mendapat respons 200 identik tanpa email; 6 percobaan salah → 429; akses `/peta/masjid` tanpa sesi → `/login`; `curl -I` menunjukkan `X-Robots-Tag`; `/robots.txt` `Disallow: /`; uji login 1 akun provinsi, 1 kab/kota Jabar, 1 kab/kota Jatim, 1 superadmin dari `workspace-accounts.csv` (checklist `docs/akun-workspace.md` §5).
 
 ---
 
@@ -155,16 +156,46 @@ Breakdown eksekusi bertahap. Setiap fase = satu PR (kecuali disebut lain), di-me
 
 ---
 
+## PR-11 — Field Dinamis per Segmen (prioritas tinggi, kebutuhan pusat)
+**Tujuan:** admin pusat bisa menambah/mengubah field kapan saja lewat aplikasi; nilai tersimpan & bisa direkap — tanpa `ALTER TABLE`/deploy. Detail: `docs/dynamic-fields.md`.
+
+- [ ] `db/queries/fields.ts` (list definisi aktif/nonaktif, CRUD definisi, upsert/nilai per lokasi, cek field wajib terisi, rekap SUM/AVG/COUNT/distribution per wilayah) + `db/services/fields.ts` (validasi tipe/opsi/validasi, aturan tipe immutable, cache tag `field-definitions`).
+- [ ] Route: `GET/POST /api/fields`, `PATCH/DELETE /api/fields/[id]`, `POST /api/fields/[id]/files`, `GET/PUT /api/locations/[id]/fields`, `GET /api/stats/fields`.
+- [ ] Integrasi ke `POST/PATCH /api/locations` (payload `fields`) dan pengecekan field wajib pada verify (`422 FIELD_REQUIRED`).
+- [ ] Halaman `/pengaturan/field-dinamis` (tabel definisi, filter grup, form buat/ubah: tipe, wajib/opsional, opsi, urutan, grup, `appliesTo`; toggle aktif) — hanya `superadmin`/`admin_nasional`.
+- [ ] Form tambah/edit lokasi & halaman "Lengkapi Data" merender field dinamis per `applies_to` & grup, dengan input sesuai tipe (termasuk upload file R2 presigned).
+- [ ] Halaman rekap field dinamis (mis. di `/analitik/wilayah` atau `/analitik/field/[key]`): kartu SUM/AVG/COUNT + distribusi + filter wilayah/tipe; tombol export.
+- [ ] Unit/integrasi test sesuai `docs/dynamic-fields.md` §8; RBAC & scope.
+
+**Acceptance:** membuat field baru (mis. `jumlah_santri_mukim` number, `status_tanah` select, `dokumen_legalitas` file) langsung muncul di form semua segmen tanpa deploy; isi nilai → tersimpan; rekap SUM & GROUP BY per kab/kota benar; field wajib baru menghalangi verifikasi sampai diisi; menonaktifkan field menghilangkan dari form tetapi nilai historis & rekap tetap ada; ganti tipe field bernilai → 409; tidak ada DDL/ALTER TABLE di alur aplikasi.
+
+---
+
+## PR-12 — OKR Kuartalan/Tahunan & Leaderboard (prioritas tinggi, kebutuhan pusat)
+**Tujuan:** pusat menetapkan OKR per wilayah & kota tiap kuartal + OKR tahunan dengan breakdown dinamis; admin wilayah mengisi capaian; leaderboard provinsi & kab/kota. Detail: `docs/okr.md`.
+
+- [ ] `db/queries/okr.ts` (periode, objective, KR, breakdown, progress, leaderboard MV + fallback) + `db/services/okr.ts` (rumus `progress_pct`, status, skor berbobot, rollup YTD, validasi aktivasi periode, cek scope/level).
+- [ ] Route: `/api/okr/periods`, `/api/okr/objectives`, `/api/okr/key-results/[id]/breakdown`, `/api/okr/progress`, `/api/okr/leaderboard`, `/api/okr/leaderboard/refresh`; tambahkan refresh `mv_okr_leaderboard` di service refresh statistik (debounce + tombol admin).
+- [ ] Halaman `/okr` (ringkasan), `/okr/kelola` (periode, objective, KR, breakdown kuartalan, aktivasi), `/okr/progress` (form capaian per KR, auto-hitung preview), `/okr/leaderboard` (tab Wilayah & Kota/Kabupaten, filter provinsi, periode kuartal/tahunan, `refreshedAt`), `/okr/export`.
+- [ ] Menu sidebar grup "OKR" untuk admin wilayah+; guard server per role/scope.
+- [ ] Test unit rumus & integrasi leaderboard, rollup, RBAC/scope, performa MV.
+
+**Acceptance:** membuat periode Q1 2027 + OKR tahunan 2027 + breakdown 4 kuartal; menaut objective/KR kuartalan ke tahunan; mengisi progress → skor & status benar; leaderboard provinsi & kab/kota menampilkan ranking sesuai bobot; mengubah breakdown Q3 mengubah target kuartal; periode `closed` menolak progress; admin provinsi/kabkota hanya bisa mengisi wilayahnya; kontributor/viewer ditolak.
+
+---
+
 ## Ringkasan Urutan & Dependency
 
 ```
 PR-0 (docs) ─► PR-1 (DB) ─► PR-2 (auth) ─► PR-3 (shell) ─► PR-4 (peta/direktori)
                                                    │
-                                                   ├─► PR-5 (kontribusi/verifikasi/R2)
-                                                   ├─► PR-6 (deep-dive/agregat)
+                                                   ├─► PR-5 (kontribusi/verifikasi/R2) ─► PR-11 (field dinamis)
+                                                   ├─► PR-6 (deep-dive/agregat) ───────► PR-12 (OKR & leaderboard)
                                                    ├─► PR-7 (export/pengguna)
                                                    └─► PR-8 (AI BI, butuh PR-6)
 PR-4 + PR-5 ─► PR-9 (import OSM)
 semua ─► PR-10 (hardening & pilot)
 ```
-PR-6, PR-7, PR-8 dapat dikerjakan paralel setelah PR-4/PR-5 stabil; PR-9 setelah PR-4 & PR-5.
+- PR-6, PR-7, PR-8 dapat dikerjakan paralel setelah PR-4/PR-5 stabil; PR-9 setelah PR-4 & PR-5.
+- **PR-11 & PR-12** butuh PR-2/PR-3/PR-4 (auth, shell, regions) dan PR-5 (form lokasi); tabelnya sudah dibuat di PR-1. Untuk kebutuhan pusat (field tambahan & OKR kuartal berjalan) keduanya dapat didahulukan sebelum PR-7/PR-8/PR-9. Leaderboard hanya butuh data OKR (tidak bergantung pada data lokasi), field dinamis tidak bergantung pada OKR.
+- Urutan disarankan pasca-PR-5: PR-11 → PR-12 → PR-6 → PR-7 → PR-10; PR-8/PR-9 menyusul. PR-7 (pengguna/export) sebaiknya tetap lebih awal agar akun Workspace bisa dikelola lewat UI.

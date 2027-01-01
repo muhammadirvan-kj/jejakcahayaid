@@ -280,6 +280,8 @@ CREATE INDEX idx_loc_aff_network_tag ON location_affiliations(network_tag);
 
 ## 6. Tabel `location_attributes` — Metadata Fleksibel per Tipe (EAV)
 
+> **Catatan (1 Jan 2027):** tabel ini hanya untuk **metadata sistem/impor** yang key-nya ditentukan kode (mis. `tipologi_simas`, `sumber_data`). Field yang ditambahkan admin pusat kapan saja (wajib/opsional, berbagai tipe, direkap SUM/GROUP BY) memakai **`field_definitions` + `location_field_values`** di §11B — bukan tabel ini. Lihat `docs/dynamic-fields.md`.
+
 ```sql
 CREATE TABLE location_attributes (
     id              BIGSERIAL PRIMARY KEY,
@@ -471,6 +473,173 @@ CREATE INDEX idx_simas_status ON simas_masjid(promotion_status);
 
 ---
 
+## 11B. Field Dinamis per Segmen — `field_definitions` & `location_field_values`
+
+Konsep lengkap, pemetaan tipe → kolom, contoh query rekap, dan API: **`docs/dynamic-fields.md`** (ADR-0010). Tanpa `ALTER TABLE` saat pusat meminta field baru.
+
+```sql
+CREATE TYPE field_type AS ENUM (
+  'text', 'textarea', 'number', 'integer', 'date', 'boolean',
+  'select', 'multiselect', 'file', 'url', 'email', 'phone'
+);
+
+CREATE TABLE field_definitions (
+    id              BIGSERIAL PRIMARY KEY,
+    key             VARCHAR(80)  NOT NULL UNIQUE,           -- slug stabil, mis. jumlah_santri_mukim
+    label           VARCHAR(150) NOT NULL,
+    description     TEXT,
+    field_type      field_type   NOT NULL,
+    is_required     BOOLEAN      NOT NULL DEFAULT FALSE,    -- wajib diisi
+    is_active       BOOLEAN      NOT NULL DEFAULT TRUE,     -- tampil di form & dihitung kewajiban
+    applies_to      location_type[] NOT NULL DEFAULT ARRAY['mosque','school','pesantren','university','business','ngo']::location_type[],
+    options         JSONB,        -- select/multiselect: [{ "value": "...", "label": "..." }]
+    validation      JSONB,        -- { min, max, minLength, maxLength, pattern, maxFiles, allowedMime, maxSizeMb }
+    group_label     VARCHAR(80),  -- pengelompokan tampilan (mis. 12 kelompok data brief pimpinan)
+    sort_order      INTEGER      NOT NULL DEFAULT 0,
+    created_by      BIGINT       REFERENCES users(id) ON DELETE SET NULL,
+    updated_by      BIGINT       REFERENCES users(id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_field_options CHECK (field_type NOT IN ('select','multiselect') OR options IS NOT NULL),
+    CONSTRAINT chk_field_key CHECK (key ~ '^[a-z][a-z0-9_]{1,79}$')
+);
+CREATE INDEX idx_field_defs_active ON field_definitions(is_active, sort_order);
+CREATE INDEX idx_field_defs_applies_to ON field_definitions USING GIN(applies_to);
+
+CREATE TABLE location_field_values (
+    location_id     BIGINT       NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    field_id        BIGINT       NOT NULL REFERENCES field_definitions(id) ON DELETE CASCADE,
+    value_text      TEXT,
+    value_number    NUMERIC(18,4),
+    value_boolean   BOOLEAN,
+    value_date      DATE,
+    value_json      JSONB,       -- multiselect: ["a","b"]; file: [{ key, name, size, mime }]
+    updated_by      BIGINT       REFERENCES users(id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (location_id, field_id)
+);
+CREATE INDEX idx_lfv_field_text   ON location_field_values(field_id, value_text);
+CREATE INDEX idx_lfv_field_number ON location_field_values(field_id, value_number);
+CREATE INDEX idx_lfv_field_bool   ON location_field_values(field_id, value_boolean);
+CREATE INDEX idx_lfv_field_date   ON location_field_values(field_id, value_date);
+CREATE INDEX idx_lfv_json_gin     ON location_field_values USING GIN(value_json);
+```
+
+- Field `file` disimpan di R2 dengan prefix `fields/{fieldId}/{locationId}/...` (presigned URL).
+- Kewajiban (`is_required`) divalidasi server saat simpan/verifikasi; tipe field tidak dapat diubah bila sudah ada nilai.
+- Definisi aktif di-cache tag `field-definitions` → `revalidateTag` saat mutasi.
+
+---
+
+## 11C. OKR Wilayah/Kota & Leaderboard
+
+Konsep, rumus skor, rollup tahunan, dan API: **`docs/okr.md`** (ADR-0011).
+
+```sql
+CREATE TYPE okr_region_level AS ENUM ('nasional', 'provinsi', 'kabkota');
+CREATE TYPE okr_period_status AS ENUM ('draft', 'active', 'closed');
+CREATE TYPE okr_measure_type  AS ENUM ('count', 'sum', 'average', 'percentage', 'currency', 'index', 'boolean');
+CREATE TYPE okr_data_source   AS ENUM ('manual', 'dynamic_field', 'location_stat');
+CREATE TYPE okr_direction     AS ENUM ('increase', 'decrease');
+CREATE TYPE okr_progress_status AS ENUM ('not_started', 'on_track', 'at_risk', 'off_track', 'achieved');
+
+CREATE TABLE okr_periods (
+    id          BIGSERIAL PRIMARY KEY,
+    year        SMALLINT NOT NULL CHECK (year BETWEEN 2020 AND 2100),
+    quarter     SMALLINT CHECK (quarter BETWEEN 1 AND 4),       -- NULL = tahunan
+    label       VARCHAR(80) NOT NULL,
+    starts_on   DATE NOT NULL,
+    ends_on     DATE NOT NULL,
+    status      okr_period_status NOT NULL DEFAULT 'draft',
+    created_by  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_okr_period_dates CHECK (ends_on >= starts_on),
+    CONSTRAINT uq_okr_period UNIQUE NULLS NOT DISTINCT (year, quarter)
+);
+
+CREATE TABLE okr_objectives (
+    id                  BIGSERIAL PRIMARY KEY,
+    period_id           BIGINT NOT NULL REFERENCES okr_periods(id) ON DELETE CASCADE,
+    region_level        okr_region_level NOT NULL,
+    region_code         VARCHAR(20) REFERENCES regions(code) ON DELETE RESTRICT,  -- NULL = semua wilayah level
+    parent_objective_id BIGINT REFERENCES okr_objectives(id) ON DELETE SET NULL,  -- kuartalan → tahunan
+    title               VARCHAR(200) NOT NULL,
+    description         TEXT,
+    weight              NUMERIC(6,2) NOT NULL DEFAULT 1 CHECK (weight > 0),
+    sort_order          INTEGER NOT NULL DEFAULT 0,
+    status              okr_period_status NOT NULL DEFAULT 'draft',
+    created_by          BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_okr_obj_region CHECK (
+        (region_level = 'nasional' AND region_code IS NULL) OR
+        (region_level = 'provinsi' AND region_code ~ '^[0-9]{2}$') OR
+        (region_level = 'kabkota' AND region_code ~ '^[0-9]{2}\.[0-9]{2}$')
+    )
+);
+CREATE INDEX idx_okr_obj_period ON okr_objectives(period_id, region_level, region_code);
+CREATE INDEX idx_okr_obj_parent ON okr_objectives(parent_objective_id);
+
+CREATE TABLE okr_key_results (
+    id                   BIGSERIAL PRIMARY KEY,
+    objective_id         BIGINT NOT NULL REFERENCES okr_objectives(id) ON DELETE CASCADE,
+    annual_key_result_id BIGINT REFERENCES okr_key_results(id) ON DELETE SET NULL,
+    title                VARCHAR(200) NOT NULL,
+    description          TEXT,
+    measure_type         okr_measure_type NOT NULL,
+    unit                 VARCHAR(30),
+    data_source          okr_data_source NOT NULL DEFAULT 'manual',
+    field_id             BIGINT REFERENCES field_definitions(id) ON DELETE SET NULL,
+    baseline             NUMERIC(18,4) NOT NULL DEFAULT 0,
+    target               NUMERIC(18,4) NOT NULL,
+    direction            okr_direction NOT NULL DEFAULT 'increase',
+    weight               NUMERIC(6,2) NOT NULL DEFAULT 1 CHECK (weight > 0),
+    sort_order           INTEGER NOT NULL DEFAULT 0,
+    created_by           BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_okr_kr_field CHECK (data_source <> 'dynamic_field' OR field_id IS NOT NULL)
+);
+CREATE INDEX idx_okr_kr_objective ON okr_key_results(objective_id);
+CREATE INDEX idx_okr_kr_annual ON okr_key_results(annual_key_result_id);
+
+CREATE TABLE okr_kr_breakdowns (             -- target kuartalan KR tahunan (dinamis)
+    id             BIGSERIAL PRIMARY KEY,
+    key_result_id  BIGINT NOT NULL REFERENCES okr_key_results(id) ON DELETE CASCADE,
+    quarter        SMALLINT NOT NULL CHECK (quarter BETWEEN 1 AND 4),
+    target         NUMERIC(18,4) NOT NULL,
+    weight         NUMERIC(6,2) NOT NULL DEFAULT 1 CHECK (weight > 0),
+    note           TEXT,
+    updated_by     BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (key_result_id, quarter)
+);
+
+CREATE TABLE okr_progress (
+    id             BIGSERIAL PRIMARY KEY,
+    key_result_id  BIGINT NOT NULL REFERENCES okr_key_results(id) ON DELETE CASCADE,
+    region_code    VARCHAR(20) NOT NULL REFERENCES regions(code) ON DELETE RESTRICT,
+    current_value  NUMERIC(18,4) NOT NULL,
+    progress_pct   NUMERIC(7,2)  NOT NULL DEFAULT 0,
+    status         okr_progress_status NOT NULL DEFAULT 'not_started',
+    note           TEXT,
+    evidence_url   TEXT,
+    recorded_by    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    recorded_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (key_result_id, region_code)
+);
+CREATE INDEX idx_okr_progress_region ON okr_progress(region_code);
+CREATE INDEX idx_okr_progress_kr ON okr_progress(key_result_id);
+```
+
+- **MV `mv_okr_leaderboard`** `(period_id, year, quarter, region_level, region_code, region_name, parent_code, score, objectives_scored, rank, refreshed_at)` dengan unique index `(period_id, region_level, region_code)`; di-refresh bersama `mv_stats_kecamatan` (pasca-mutasi/tombol admin/cron opsional). DDL lengkap di `docs/okr.md` §5.
+- **`users`**: tidak ada perubahan skema. 110 akun Workspace menjadi seed baris `users` (38 `admin_provinsi`, 65 `admin_kabkota`, 7 `superadmin`) — `docs/akun-workspace.md`.
+
+---
+
 ## 12. Materialized View `mv_stats_kecamatan`
 
 Agregat per kecamatan (level 3) untuk dashboard, deep-dive, dan AI BI. **Cron bukan keharusan:** refresh dilakukan (a) setelah batch verifikasi/edit lokasi (debounce, mis. maksimal sekali per 15 menit per instance) atau (b) lewat aksi admin "Segarkan Statistik" / `POST /api/cron/refresh-stats` yang diproteksi `CRON_SECRET` bila nanti dijadwalkan (Vercel Cron / pg_cron opsional). Sebelum MV pertama kali ter-refresh, query statistik boleh fallback langsung ke `locations` (di-cache).
@@ -522,7 +691,10 @@ Agregat level provinsi/kabupaten dihitung dengan `GROUP BY provinsi_code` / `kab
 CREATE ROLE ai_readonly LOGIN PASSWORD '<dari-secret-manager>';
 GRANT USAGE ON SCHEMA public TO ai_readonly;
 GRANT SELECT ON locations, regions, location_affiliations, location_photos,
-                location_attributes, verification_logs, mv_stats_kecamatan TO ai_readonly;
+                location_attributes, location_field_values, field_definitions,
+                okr_periods, okr_objectives, okr_key_results, okr_kr_breakdowns,
+                okr_progress, mv_okr_leaderboard,
+                verification_logs, mv_stats_kecamatan TO ai_readonly;
 -- tidak ada akses ke users, sessions, otp_codes, login_rate_limits, activity_logs, ai_bi_sessions, notifications
 -- statement timeout khusus role
 ALTER ROLE ai_readonly SET statement_timeout = '10s';
@@ -554,9 +726,24 @@ ALTER ROLE ai_readonly SET statement_timeout = '10s';
 │ activity_logs        │ id BIGSERIAL │ user_id → users(id)                     │
 │ ai_bi_sessions       │ id BIGSERIAL │ user_id → users(id)                     │
 │ notifications        │ id BIGSERIAL │ user_id → users(id)                     │
+│ field_definitions    │ id BIGSERIAL │ created_by/updated_by → users(id)       │
+│ location_field_values│ (location_id,│ location_id → locations(id)             │
+│                      │  field_id)   │ field_id → field_definitions(id)        │
+│                      │              │ updated_by → users(id)                  │
+│ okr_periods          │ id BIGSERIAL │ created_by → users(id)                  │
+│ okr_objectives       │ id BIGSERIAL │ period_id → okr_periods(id)             │
+│                      │              │ region_code → regions(code)             │
+│                      │              │ parent_objective_id → okr_objectives(id)│
+│ okr_key_results      │ id BIGSERIAL │ objective_id → okr_objectives(id)       │
+│                      │              │ annual_key_result_id → okr_key_results  │
+│                      │              │ field_id → field_definitions(id)        │
+│ okr_kr_breakdowns    │ id BIGSERIAL │ key_result_id → okr_key_results(id)     │
+│ okr_progress         │ id BIGSERIAL │ key_result_id → okr_key_results(id)     │
+│                      │              │ region_code → regions(code)             │
 │ simas_masjid         │ card (varchar│ prov/kab/kec/desa_code → regions(code)  │
 │ (staging)            │  PK)         │ location_id → locations(id)             │
 │ mv_stats_kecamatan   │ (view)       │ —                                       │
+│ mv_okr_leaderboard   │ (view)       │ —                                       │
 └──────────────────────┴──────────────┴─────────────────────────────────────────┘
 ```
 
@@ -572,3 +759,5 @@ ALTER ROLE ai_readonly SET statement_timeout = '10s';
 - **Partisi** (> 5 juta baris): partisi `locations` per provinsi dapat dipertimbangkan kemudian; jangan dilakukan prematur.
 - **Koneksi**: runtime memakai driver HTTP `@neondatabase/serverless`; migrasi memakai `DATABASE_URL_UNPOOLED`.
 - **Trigger**: `updated_at` diperbarui di query `UPDATE` (mis. `updated_at = NOW()`) atau trigger `set_updated_at()`; pilih salah satu dan konsisten.
+- **Field dinamis**: index per kolom nilai (`field_id, value_*`) melayani `SUM`/`GROUP BY`; jangan pivot di DB untuk form (ambil baris per lokasi lalu susun di service). Kolom `value_json` hanya untuk multiselect/file — jangan dipakai agregasi angka.
+- **OKR**: leaderboard selalu dari `mv_okr_leaderboard` (kecuali MV belum pernah di-refresh → query fallback); progress per lokasi selalu di-scope `region_code = user.region_code` untuk admin wilayah.

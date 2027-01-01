@@ -286,6 +286,23 @@ Setiap halaman direktori (6 tipe) memiliki tab:
 - Input OTP → verifikasi hash, batas percobaan, buat sesi 8 jam, catat `last_login_at` & `activity_logs`.
 - Logout menghapus/menonaktifkan sesi. Sesi kedaluwarsa/direvoke → kembali ke halaman login.
 
+### 8.9 Modul Field Dinamis per Segmen (baru, 1 Jan 2027)
+- Admin pusat (`superadmin`/`admin_nasional`) menambah field kapan saja lewat aplikasi: label, tipe (`text`, `textarea`, `number`, `integer`, `date`, `boolean`, `select`, `multiselect`, `file`, `url`, `email`, `phone`), status **wajib/opsional**, opsi pilihan, validasi, grup, urutan; default berlaku ke **semua 6 segmen**.
+- Tidak ada `ALTER TABLE`/deploy saat field ditambah. Definisi di `field_definitions`, nilai di `location_field_values` (EAV bertipe) — ADR-0010, detail `docs/dynamic-fields.md`.
+- Field langsung muncul di form tambah/edit lokasi & form kelengkapan data; field wajib harus terisi sebelum verifikasi.
+- Rekap & statistik dari field dinamis: `SUM`, `AVG`, `COUNT`, `GROUP BY` (pilihan/boolean/multiselect), filter tipe & wilayah, export. Field dapat dinonaktifkan tanpa menghapus data historis.
+
+### 8.10 Modul OKR Wilayah & Kota + Leaderboard (baru, 1 Jan 2027)
+- Pusat menetapkan OKR tiap kuartal untuk **provinsi** dan **kabupaten/kota** (boleh sama untuk semua wilayah atau khusus wilayah tertentu); OKR dapat berbeda antar kuartal.
+- OKR tahunan dapat di-break ke 4 kuartal secara dinamis (target per kuartal dapat direvisi pusat); kuartal dapat ditautkan ke OKR tahunan untuk rollup YTD.
+- Setiap key result: tipe ukur, satuan, baseline, target, arah, bobot, sumber data (`manual` / `dynamic_field` / `location_stat`). Evaluasi keterukuran variabel dilakukan saat aktivasi periode.
+- Admin provinsi/kab/kota mengisi capaian wilayahnya; sistem menghitung progress & status (`not_started`, `on_track`, `at_risk`, `off_track`, `achieved`).
+- **Leaderboard provinsi & kab/kota** (skor berbobot, peringkat, periode kuartal/tahunan) dari `mv_okr_leaderboard`; refresh pasca-mutasi/tombol admin — tanpa cron wajib. Detail: `docs/okr.md`.
+
+### 8.11 Akun Google Workspace & Seed Pengguna (baru, 1 Jan 2027)
+- Tim Workspace membuat email `@jejakcahaya.id`: 38 provinsi, 65 kab/kota pilot (Jawa Barat 27, Jawa Timur 38), 7 superadmin = **110 akun**; login tetap OTP (tanpa Google OAuth/password).
+- Daftar dipetakan ke kode Kemendagri → `db/seed/data/workspace-accounts.csv` → seed `users`. 449 kab/kota lain menyusul dengan pola sama. Detail: `docs/akun-workspace.md`.
+
 ---
 
 ## 9. Alur Kerja Utama (User Journey)
@@ -305,7 +322,21 @@ Setiap halaman direktori (6 tipe) memiliki tab:
 → [Export laporan provinsi] → [Konsultasi AI BI]
 ```
 
-### 9.3 Super Admin (Seeding Awal)
+### 9.3 Admin Pusat — Field Dinamis & OKR
+```
+[Login superadmin] → [Pengaturan > Field Dinamis] → [Tambah field: label, tipe, wajib/opsional, opsi]
+→ [Field langsung tampil di form semua segmen] → [Rekap SUM/GROUP BY per wilayah]
+[OKR > Kelola] → [Buat periode Q1 2027 & tahunan 2027] → [Objective + Key Result + bobot, tautkan ke tahunan]
+→ [Breakdown target kuartal] → [Aktifkan periode] → [Pantau Leaderboard provinsi & kab/kota]
+```
+
+### 9.4 Admin Wilayah/Kota — Isi Progress OKR
+```
+[Login admin_provinsi/admin_kabkota] → [OKR > Isi Progress] → [Lihat KR periode aktif untuk wilayahnya]
+→ [Isi capaian + catatan/bukti] → [Status & progress terhitung] → [Leaderboard ter-update setelah refresh]
+```
+
+### 9.5 Super Admin (Seeding Awal)
 ```
 [Migrasi schema: npm run db:migrate] → [Seed wilayah 38 provinsi: npm run db:seed]
 → [Proses OSM PBF → GeoJSON] → [Spatial join ke region_code]
@@ -372,7 +403,8 @@ Setiap halaman direktori (6 tipe) memiliki tab:
 - **Fase 3 — Backend & API:** route handler per model (raw SQL), upload foto R2, notifikasi & log aktivitas.
 - **Fase 4 — Frontend & Peta:** peta Leaflet + clustering, direktori, deep-dive, form kontribusi, antrian verifikasi.
 - **Fase 5 — Analitik, Export & AI BI:** dashboard agregat, export CSV/XLSX/PDF/GeoJSON, AI BI.
-- **Fase 6 — Peluncuran Bertahap:** onboard admin provinsi & kontributor pilot, ekspansi nasional.
+- **Fase 6 — Peluncuran Bertahap:** onboard admin provinsi & kontributor pilot, ekspansi nasional. Sosialisasi mulai **5 Jan 2027** dalam paralel dengan pengembangan (akun Workspace sudah disiapkan untuk 38 provinsi + kab/kota Jawa Barat & Jawa Timur).
+- **Fase 7 — Field Dinamis & OKR (1 Jan 2027):** field tambahan dari pusat tanpa migrasi; OKR kuartalan/tahunan wilayah & kota + leaderboard; bahan brief pimpinan (12 kelompok data, IPMI) diserap sebagai pustaka field dinamis (`docs/dynamic-fields.md`, `docs/okr.md`, `docs/brief-pimpinan.md`).
 
 ---
 

@@ -13,5 +13,9 @@ Catatan keputusan arsitektur Jejak Cahaya (SPSN). Format ringkas: status, kontek
 | [0007](0007-dataset-masjid-simas.md) | Dataset awal masjid SIMAS lewat staging `simas_masjid`, koordinat nullable | Diterima |
 | [0008](0008-tanpa-cron-wajib.md) | Cron tidak wajib; refresh MV pasca-mutasi/tombol admin, cleanup lazy | Diterima |
 | [0009](0009-noindex-aplikasi-internal.md) | Aplikasi internal SSR dengan noindex berlapis | Diterima |
+| [0010](0010-field-dinamis-eav-bertipe.md) | Field dinamis per segmen: `field_definitions` + EAV bertipe, tanpa ALTER TABLE | Diterima |
+| [0011](0011-okr-kuartalan-tahunan-leaderboard.md) | OKR kuartalan/tahunan wilayah & kota, breakdown dinamis, leaderboard MV | Diterima |
+| [0012](0012-akun-workspace-seed-users.md) | Akun Google Workspace jadi seed `users` (110 akun), login tetap OTP | Diterima |
+| [0013](0013-brief-pimpinan-tidak-ubah-skema-inti.md) | Brief pimpinan diserap lewat field dinamis & OKR, tanpa tabel IPMI inti | Diterima |
 
 > ADR baru dibuat saat keputusan arsitektur berubah atau muncul keputusan baru yang berdampak lintas modul. Jangan mengubah keputusan yang sudah berjalan — buat ADR baru yang menggantikan (supersedes).

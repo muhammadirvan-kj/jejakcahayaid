@@ -13,7 +13,11 @@ Platform internal pemetaan aset kultural umat di Indonesia (masjid, sekolah, pes
 | [`docs/prd.md`](docs/prd.md) | Product Requirements (6 tipe entitas, RBAC, fitur, noindex) |
 | [`docs/erd.md`](docs/erd.md) | Skema database, index, materialized view, staging `simas_masjid` |
 | [`docs/data-dictionary.md`](docs/data-dictionary.md) | Enum, key EAV per tipe, pemetaan sumber data, aturan dedup |
-| [`docs/masjid-simas.md`](docs/masjid-simas.md) | Analisis dataset awal masjid SIMAS (320.293) + pemetaan wilayah 100% kecamatan |
+| [`docs/masjid-simas.md`](docs/masjid-simas.md) | Analisis dataset awal masjid SIMAS (320.293) + pemetaan wilayah 100% kecamatan + strategi pengisian koordinat |
+| [`docs/dynamic-fields.md`](docs/dynamic-fields.md) | Field dinamis per segmen: definisi field oleh admin, EAV bertipe, tanpa ALTER TABLE, rekap SUM/GROUP BY |
+| [`docs/okr.md`](docs/okr.md) | OKR kuartalan/tahunan wilayah & kota, breakdown dinamis, progress, leaderboard MV |
+| [`docs/akun-workspace.md`](docs/akun-workspace.md) | 110 akun Google Workspace → seed `users` (38 provinsi, 65 kab/kota Jabar+Jatim, 7 superadmin) |
+| [`docs/brief-pimpinan.md`](docs/brief-pimpinan.md) | Sinkronisasi brief pimpinan (12 kelompok data, levelisasi/IPMI) ke struktur data |
 
 ### Teknis & Kontrak
 | Dokumen | Isi |
@@ -22,10 +26,10 @@ Platform internal pemetaan aset kultural umat di Indonesia (masjid, sekolah, pes
 | [`docs/api-contract.md`](docs/api-contract.md) | Kontrak endpoint: request/response, error, auth |
 | [`docs/rbac-matrix.md`](docs/rbac-matrix.md) | Matriks akses per peran untuk halaman & endpoint |
 | [`docs/design-system.md`](docs/design-system.md) | Token desain, komponen, pola halaman |
-| [`docs/implementation-plan.md`](docs/implementation-plan.md) | Checklist PR-1…PR-10 + acceptance criteria |
+| [`docs/implementation-plan.md`](docs/implementation-plan.md) | Checklist PR-1…PR-12 + acceptance criteria |
 | [`docs/testing-qa.md`](docs/testing-qa.md) | Strategi test, flow kritis, matriks RBAC, checklist UAT |
 | [`docs/operations-runbook.md`](docs/operations-runbook.md) | Setup env, Neon/Resend/R2, migrasi & seed, tanpa cron wajib, insiden |
-| [`docs/decisions/`](docs/decisions/README.md) | ADR-0001…0009 (keputusan arsitektur) |
+| [`docs/decisions/`](docs/decisions/README.md) | ADR-0001…0013 (keputusan arsitektur) |
 | [`docs/user-guide.md`](docs/user-guide.md) | Panduan pemakaian per peran untuk pelatihan pilot |
 
 ### Data Seed
@@ -33,6 +37,7 @@ Platform internal pemetaan aset kultural umat di Indonesia (masjid, sekolah, pes
 |------|-----|
 | [`db/seed/data/regions.csv.gz`](db/seed/data/README.md) | 91.599 wilayah Kemendagri 2025 (38 provinsi, 514 kab/kota, 7.285 kecamatan, 83.762 desa/kelurahan) |
 | `db/seed/data/simas-region-aliases.csv` | Alias ejaan wilayah SIMAS → kode Kemendagri |
+| [`db/seed/data/workspace-accounts.csv`](db/seed/data/README.md) | 110 akun Google Workspace (38 provinsi, 65 kab/kota Jabar+Jatim, 7 superadmin) → seed `users` |
 | `scripts/regions/build-dataset.mjs` | Generator deterministik dataset wilayah |
 
 Aturan kontribusi kode ada di [`AGENTS.md`](AGENTS.md).

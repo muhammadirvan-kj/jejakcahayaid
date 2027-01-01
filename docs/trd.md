@@ -400,7 +400,8 @@ Tiga lapis wajib:
 | `AUTH_SECRET` / `OTP_SECRET` | baru | HMAC hash OTP & signing internal |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 | baru |
 | `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_DATABASE_URL` | baru | AI BI + role `ai_readonly` (opsional sampai fase AI) |
-| `SEED_SUPERADMIN_EMAIL` | baru | email superadmin awal untuk seed |
+| `SEED_SUPERADMIN_EMAIL` | baru | email superadmin awal untuk seed (fallback; default dari `workspace-accounts.csv`) |
+| `GOOGLE_MAPS_API_KEY` | opsional | geocoding koordinat kecamatan/alamat (strategi pengisian titik peta, `docs/masjid-simas.md` §4A) |
 | `CRON_SECRET` | baru | proteksi endpoint refresh MV/cleanup |
 
 > Env `NEON_AUTH_*`, `VITE_NEON_AUTH_URL`, `AWS_*`, `NEON_AI_GATEWAY_*` yang terpasang otomatis dari marketplace tidak dipakai oleh aplikasi ini (auth custom OTP, storage R2). Jangan dihapus sampai dipastikan tidak dipakai integrasi lain.
@@ -417,3 +418,8 @@ Tiga lapis wajib:
 8. **PR Export & Pengguna** — export CSV/XLSX/PDF/GeoJSON, kelola pengguna (invite via Resend), log aktivitas, notifikasi.
 9. **PR AI BI** — integrasi Claude + validator SQL + role readonly.
 10. **PR Data OSM & SIMAS** — pipeline import OSM + spatial join + bulk insert, serta import dataset awal masjid SIMAS ke staging `simas_masjid` + promosi bertahap (lihat `docs/masjid-simas.md`).
+11. **PR Field Dinamis** — `field_definitions` + `location_field_values`, UI kelola field oleh admin pusat, form dinamis per segmen, rekap SUM/AVG/COUNT/GROUP BY tanpa ALTER TABLE (ADR-0010, `docs/dynamic-fields.md`).
+12. **PR OKR & Leaderboard** — periode kuartalan/tahunan, objective/KR per provinsi & kab/kota, breakdown kuartalan dinamis, progress, `mv_okr_leaderboard` (ADR-0011, `docs/okr.md`).
+13. **PR Hardening & Pilot** — testing menyeluruh, audit keamanan, pelatihan admin pilot (termasuk 110 akun Workspace, `docs/akun-workspace.md`).
+
+> Catatan roadmap 1 Jan 2027: PR-11 & PR-12 (kebutuhan pusat: field tambahan tanpa migrasi, OKR kuartal berjalan, leaderboard) dapat didahulukan setelah PR-5 (form kontribusi) — lihat `docs/implementation-plan.md`.

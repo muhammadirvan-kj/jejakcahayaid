@@ -7,6 +7,7 @@ Data master wilayah Indonesia untuk tabel `regions` — **satu sumber kode** unt
 | `regions.csv.gz` | 91.599 baris: 38 provinsi, 514 kabupaten/kota, 7.285 kecamatan, 83.762 desa/kelurahan |
 | `simas-region-aliases.csv` | Alias ejaan nama wilayah SIMAS → kode Kemendagri (6 entri; sisanya tercakup normalisasi) |
 | `manifest.json` | Jumlah baris, SHA-256 file, sumber, tanggal build |
+| `workspace-accounts.csv` | 110 akun Google Workspace `@jejakcahaya.id`: 38 `admin_provinsi` (semua provinsi), 65 `admin_kabkota` (27 Jawa Barat + 38 Jawa Timur), 7 `superadmin` — dipetakan ke kode Kemendagri; sumber: spreadsheet pusat 1 Jan 2027; detail `docs/akun-workspace.md` |
 | `../../../scripts/regions/build-dataset.mjs` | Generator deterministik (unduh sumber → jalankan → commit hasil) |
 
 ## Format `regions.csv` (kolom)

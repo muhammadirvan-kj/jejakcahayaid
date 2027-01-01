@@ -125,6 +125,27 @@ Kolom hasil: `card, name, typologi, prov_code, kab_code, kec_code, desa_code, re
 
 ---
 
+## 4A. Strategi Pengisian Koordinat — agar Titik Peta Cepat Terisi
+
+**Fakta:** dataset SIMAS **tidak punya `lat/lng`**; 48 titik berkoordinat di prototype (`repos/spsn_prototype/src/data/mockData.ts`) adalah data mock, bukan data masjid asli. Yang sudah kita miliki dari SIMAS: `kec_code` untuk 100% baris (6.206 kecamatan) dan `desa_code` untuk 162.166 baris (50,6%). Agar marker peta cepat terisi dan tetap jujur soal presisi, usulan 3 lapis:
+
+| Lapis | Sumber koordinat | Cakupan & waktu | Presisi (`geo_precision`) | Biaya |
+|-------|------------------|-----------------|---------------------------|-------|
+| **1. Titik nyata dari OSM** (paling cepat, akurat) | Overpass API: `amenity=place_of_worship` + `religion=muslim` di Indonesia (sudah ada `lat/lng` + nama) | Puluhan ribu masjid berkoordinat; 1–2 hari kerja untuk query, dedup, import `source='osm_import'`, `status='verified'` setelah sampling | `exact` | Gratis (ODbL, atribusi) |
+| **2. Sebaran nasional SIMAS (perkiraan)** | Geocode **7.285 kecamatan** sekali (Google Geocoding ± 7.285 request ≈ US$35; atau Photon/Nominatim gratis ± 2 jam @1 req/detik) → simpan `regions.lat/lng` level 3 → semua 320.293 masjid SIMAS mewarisi koordinat kecamatannya | 320.293 baris tampil di peta (mengelompok di titik kecamatan); 1 hari | `kecamatan` (bukan `exact`) | ± US$35 sekali (atau gratis) |
+| **3. Peningkatan bertahap ke alamat** | Geocode alamat per masjid untuk wilayah prioritas (kota besar / pilot / yang punya alamat lengkap) via Google Geocoding atau Photon; hasil diverifikasi admin → naik ke `exact` | Bertahap per kab/kota; mulai dari Jabar/Jatim/kota besar | `exact` | Berbayar per 1.000 alamat, atau gratis tapi lambat |
+
+**Rekomendasi eksekusi (urutan):**
+1. **Hari ini–besok:** jalankan lapis 1 (OSM) → peta langsung punya titik-titik nyata tersebar; import SIMAS ke staging tetap jalan.
+2. **Minggu ini:** geocode 7.285 kecamatan (lapis 2) → simpan centroid di `regions` (tambah kolom terisi untuk level 3 saat migrasi) → promosi SIMAS dengan `lat/lng = centroid kecamatan`, `geo_precision='kecamatan'`, `status='pending'`. Di peta, marker SIMAS perkiraan dibedakan (mis. warna/ikon lebih pudar, label "lokasi perkiraan kecamatan") dan tidak diklaim `exact`.
+3. **Bertahap:** lapis 3 untuk wilayah prioritas; setiap masjid yang berhasil di-geocode/verifikasi naik ke `exact` dan marker menjadi titik presisi.
+
+Alternatif tanpa layanan berbayar: **Photon/Nominatim** untuk lapis 2 & 3 (gratis, tapi wajib hormat rate limit ±1 request/detik dan kebijakan penggunaan; hasil kota besar cukup baik, alamat pedesaan sering gagal → tetap butuh verifikasi).
+
+Catatan konsistensi: data SIMAS yang di-seed/dipromosikan selalu lewat `simas_masjid` → `locations` (`external_ref = card`), sehingga menambah koordinat tidak menduplikasi masjid; `geo_precision` menandai tingkat kepercayaan titik.
+
+---
+
 ## 5. Rekomendasi Lanjutan (opsional)
 
 - **Geocoding** hanya cocok untuk tingkat kecamatan/desa; untuk 320 ribu titik butuh layanan berbayar atau bertahap per wilayah prioritas (mis. mulai DIY/Jawa).

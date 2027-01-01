@@ -34,6 +34,16 @@ Sumber otorisasi: `lib/permissions.ts` (satu-satunya sumber aturan role/scope, d
 | Import bulk | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Kelola pengguna | ✅ | ✅ | ✅ (bawahannya, scope) | ✅ (bawahannya, scope) | ❌ | ❌ |
 | Log aktivitas | ✅ | ✅ | ✅ (scope) | ✅ (scope) | ❌ | ❌ |
+| Lihat definisi field dinamis aktif | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Kelola definisi field dinamis (buat/ubah/nonaktifkan) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Hapus permanen definisi field (tanpa nilai) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Isi nilai field dinamis pada lokasi | ✅ | ✅ | ✅ (scope) | ✅ (scope) | miliknya | ❌ |
+| Rekap/statistik & export field dinamis | ✅ | ✅ | ✅ (scope) | ✅ (scope) | ❌ | ❌ |
+| Kelola periode, objective, key result, target & breakdown OKR | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Isi progress OKR | ✅ (semua) | ✅ (semua) | ✅ (hanya provinsinya, level provinsi) | ✅ (hanya kab/kotanya, level kabkota) | ❌ | ❌ |
+| Lihat leaderboard OKR (provinsi & kab/kota) | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Refresh leaderboard OKR | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Export OKR | ✅ | ✅ | ✅ (scope) | ✅ (scope) | ❌ | ❌ |
 
 ## 3. Matriks Halaman (UI + akses langsung via URL)
 
@@ -63,6 +73,12 @@ Semua halaman terautentikasi berada di route group `(app)`; `proxy.ts` redirect 
 | `/pengaturan/profil` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `/pengaturan/notifikasi` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `/pengaturan/sistem` | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| `/pengaturan/field-dinamis` (kelola definisi field) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `/okr` (ringkasan OKR wilayah sendiri) | ✅ | ✅ | ✅ (scope) | ✅ (scope) | ❌ | ❌ |
+| `/okr/kelola` (periode, objective, KR, breakdown) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `/okr/progress` (isi capaian) | ✅ | ✅ | ✅ (scope) | ✅ (scope) | ❌ | ❌ |
+| `/okr/leaderboard` | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `/okr/export` | ✅ | ✅ | ✅ (scope) | ✅ (scope) | ❌ | ❌ |
 
 \* Di prototype, `Dashboard Agregat` hanya untuk level nasional; admin wilayah memakai `Statistik Wilayah` (scope-nya). Bila admin wilayah membuka `/analitik/agregat` → redirect ke `/analitik/wilayah`.
 
@@ -97,3 +113,5 @@ Semua halaman terautentikasi berada di route group `(app)`; `proxy.ts` redirect 
 - UI memakai `menuForRole(role)` untuk menyaring Sidebar (perilaku sama dengan prototype: `Sidebar.tsx`) dan `allowedActions` dari API untuk tombol aksi.
 - **Server tetap sumber kebenaran**: setiap route handler memanggil helper di atas; menyembunyikan menu/tombol bukan kontrol keamanan.
 - Test RBAC wajib ada untuk setiap pasangan role × endpoint (lihat `docs/testing-qa.md` §4).
+- **Field dinamis:** definisi field hanya dikelola `superadmin`/`admin_nasional`; semua role boleh membaca definisi aktif (untuk form); mengisi nilai field mengikuti aturan edit lokasi (kontributor hanya miliknya, admin wilayah dalam scope). Rekap/statistik mengikuti `scopeFilter(user)`. Lihat `docs/dynamic-fields.md` §6.
+- **OKR:** definisi/target hanya pusat. `admin_provinsi` hanya boleh `PUT /api/okr/progress` dengan `region_code` = provinsinya untuk KR level `provinsi`; `admin_kabkota` hanya `region_code` = kab/kotanya untuk KR level `kabkota`. Leaderboard boleh dilihat semua admin wilayah (agregat); halaman detail progress tetap ter-scope. Lihat `docs/okr.md` §8.

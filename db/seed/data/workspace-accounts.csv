@@ -1,0 +1,111 @@
+email,name,role,region_code,region_name,org_unit
+aceh@jejakcahaya.id,Admin Provinsi Aceh,admin_provinsi,11,Aceh,/Provinsi
+sumut@jejakcahaya.id,Admin Provinsi Sumatera Utara,admin_provinsi,12,Sumatera Utara,/Provinsi
+sumbar@jejakcahaya.id,Admin Provinsi Sumatera Barat,admin_provinsi,13,Sumatera Barat,/Provinsi
+riau@jejakcahaya.id,Admin Provinsi Riau,admin_provinsi,14,Riau,/Provinsi
+kepri@jejakcahaya.id,Admin Provinsi Kepulauan Riau,admin_provinsi,21,Kepulauan Riau,/Provinsi
+jambi@jejakcahaya.id,Admin Provinsi Jambi,admin_provinsi,15,Jambi,/Provinsi
+sumsel@jejakcahaya.id,Admin Provinsi Sumatera Selatan,admin_provinsi,16,Sumatera Selatan,/Provinsi
+babel@jejakcahaya.id,Admin Provinsi Kepulauan Bangka Belitung,admin_provinsi,19,Kepulauan Bangka Belitung,/Provinsi
+bengkulu@jejakcahaya.id,Admin Provinsi Bengkulu,admin_provinsi,17,Bengkulu,/Provinsi
+lampung@jejakcahaya.id,Admin Provinsi Lampung,admin_provinsi,18,Lampung,/Provinsi
+dki@jejakcahaya.id,Admin Provinsi Daerah Khusus Ibukota Jakarta,admin_provinsi,31,Daerah Khusus Ibukota Jakarta,/Provinsi
+banten@jejakcahaya.id,Admin Provinsi Banten,admin_provinsi,36,Banten,/Provinsi
+jabar@jejakcahaya.id,Admin Provinsi Jawa Barat,admin_provinsi,32,Jawa Barat,/Provinsi
+jateng@jejakcahaya.id,Admin Provinsi Jawa Tengah,admin_provinsi,33,Jawa Tengah,/Provinsi
+diy@jejakcahaya.id,Admin Provinsi Daerah Istimewa Yogyakarta,admin_provinsi,34,Daerah Istimewa Yogyakarta,/Provinsi
+jatim@jejakcahaya.id,Admin Provinsi Jawa Timur,admin_provinsi,35,Jawa Timur,/Provinsi
+bali@jejakcahaya.id,Admin Provinsi Bali,admin_provinsi,51,Bali,/Provinsi
+ntb@jejakcahaya.id,Admin Provinsi Nusa Tenggara Barat,admin_provinsi,52,Nusa Tenggara Barat,/Provinsi
+ntt@jejakcahaya.id,Admin Provinsi Nusa Tenggara Timur,admin_provinsi,53,Nusa Tenggara Timur,/Provinsi
+kalbar@jejakcahaya.id,Admin Provinsi Kalimantan Barat,admin_provinsi,61,Kalimantan Barat,/Provinsi
+kalteng@jejakcahaya.id,Admin Provinsi Kalimantan Tengah,admin_provinsi,62,Kalimantan Tengah,/Provinsi
+kalsel@jejakcahaya.id,Admin Provinsi Kalimantan Selatan,admin_provinsi,63,Kalimantan Selatan,/Provinsi
+kaltim@jejakcahaya.id,Admin Provinsi Kalimantan Timur,admin_provinsi,64,Kalimantan Timur,/Provinsi
+kaltara@jejakcahaya.id,Admin Provinsi Kalimantan Utara,admin_provinsi,65,Kalimantan Utara,/Provinsi
+sulut@jejakcahaya.id,Admin Provinsi Sulawesi Utara,admin_provinsi,71,Sulawesi Utara,/Provinsi
+gorontalo@jejakcahaya.id,Admin Provinsi Gorontalo,admin_provinsi,75,Gorontalo,/Provinsi
+sulteng@jejakcahaya.id,Admin Provinsi Sulawesi Tengah,admin_provinsi,72,Sulawesi Tengah,/Provinsi
+sulbar@jejakcahaya.id,Admin Provinsi Sulawesi Barat,admin_provinsi,76,Sulawesi Barat,/Provinsi
+sulsel@jejakcahaya.id,Admin Provinsi Sulawesi Selatan,admin_provinsi,73,Sulawesi Selatan,/Provinsi
+sultra@jejakcahaya.id,Admin Provinsi Sulawesi Tenggara,admin_provinsi,74,Sulawesi Tenggara,/Provinsi
+maluku@jejakcahaya.id,Admin Provinsi Maluku,admin_provinsi,81,Maluku,/Provinsi
+malut@jejakcahaya.id,Admin Provinsi Maluku Utara,admin_provinsi,82,Maluku Utara,/Provinsi
+papua@jejakcahaya.id,Admin Provinsi Papua,admin_provinsi,91,Papua,/Provinsi
+papuabarat@jejakcahaya.id,Admin Provinsi Papua Barat,admin_provinsi,92,Papua Barat,/Provinsi
+papuatengah@jejakcahaya.id,Admin Provinsi Papua Tengah,admin_provinsi,94,Papua Tengah,/Provinsi
+papuapegunungan@jejakcahaya.id,Admin Provinsi Papua Pegunungan,admin_provinsi,95,Papua Pegunungan,/Provinsi
+papuaselatan@jejakcahaya.id,Admin Provinsi Papua Selatan,admin_provinsi,93,Papua Selatan,/Provinsi
+papuabaratdaya@jejakcahaya.id,Admin Provinsi Papua Barat Daya,admin_provinsi,96,Papua Barat Daya,/Provinsi
+kab.bandung@jejakcahaya.id,Admin Kabupaten Bandung,admin_kabkota,32.04,Kabupaten Bandung,/Kokab/Jawa Barat
+kab.kbb@jejakcahaya.id,Admin Kabupaten Bandung Barat,admin_kabkota,32.17,Kabupaten Bandung Barat,/Kokab/Jawa Barat
+kab.bekasi@jejakcahaya.id,Admin Kabupaten Bekasi,admin_kabkota,32.16,Kabupaten Bekasi,/Kokab/Jawa Barat
+kab.bogor@jejakcahaya.id,Admin Kabupaten Bogor,admin_kabkota,32.01,Kabupaten Bogor,/Kokab/Jawa Barat
+kab.ciamis@jejakcahaya.id,Admin Kabupaten Ciamis,admin_kabkota,32.07,Kabupaten Ciamis,/Kokab/Jawa Barat
+kab.cianjur@jejakcahaya.id,Admin Kabupaten Cianjur,admin_kabkota,32.03,Kabupaten Cianjur,/Kokab/Jawa Barat
+kab.cirebon@jejakcahaya.id,Admin Kabupaten Cirebon,admin_kabkota,32.09,Kabupaten Cirebon,/Kokab/Jawa Barat
+kab.garut@jejakcahaya.id,Admin Kabupaten Garut,admin_kabkota,32.05,Kabupaten Garut,/Kokab/Jawa Barat
+kab.indramayu@jejakcahaya.id,Admin Kabupaten Indramayu,admin_kabkota,32.12,Kabupaten Indramayu,/Kokab/Jawa Barat
+kab.karawang@jejakcahaya.id,Admin Kabupaten Karawang,admin_kabkota,32.15,Kabupaten Karawang,/Kokab/Jawa Barat
+kab.kuningan@jejakcahaya.id,Admin Kabupaten Kuningan,admin_kabkota,32.08,Kabupaten Kuningan,/Kokab/Jawa Barat
+kab.majalengka@jejakcahaya.id,Admin Kabupaten Majalengka,admin_kabkota,32.10,Kabupaten Majalengka,/Kokab/Jawa Barat
+kab.pangandaran@jejakcahaya.id,Admin Kabupaten Pangandaran,admin_kabkota,32.18,Kabupaten Pangandaran,/Kokab/Jawa Barat
+kab.purwakarta@jejakcahaya.id,Admin Kabupaten Purwakarta,admin_kabkota,32.14,Kabupaten Purwakarta,/Kokab/Jawa Barat
+kab.subang@jejakcahaya.id,Admin Kabupaten Subang,admin_kabkota,32.13,Kabupaten Subang,/Kokab/Jawa Barat
+kab.sukabumi@jejakcahaya.id,Admin Kabupaten Sukabumi,admin_kabkota,32.02,Kabupaten Sukabumi,/Kokab/Jawa Barat
+kab.sumedang@jejakcahaya.id,Admin Kabupaten Sumedang,admin_kabkota,32.11,Kabupaten Sumedang,/Kokab/Jawa Barat
+kab.tasikmalaya@jejakcahaya.id,Admin Kabupaten Tasikmalaya,admin_kabkota,32.06,Kabupaten Tasikmalaya,/Kokab/Jawa Barat
+kota.bandung@jejakcahaya.id,Admin Kota Bandung,admin_kabkota,32.73,Kota Bandung,/Kokab/Jawa Barat
+kota.banjar@jejakcahaya.id,Admin Kota Banjar,admin_kabkota,32.79,Kota Banjar,/Kokab/Jawa Barat
+kota.bekasi@jejakcahaya.id,Admin Kota Bekasi,admin_kabkota,32.75,Kota Bekasi,/Kokab/Jawa Barat
+kota.bogor@jejakcahaya.id,Admin Kota Bogor,admin_kabkota,32.71,Kota Bogor,/Kokab/Jawa Barat
+kota.cimahi@jejakcahaya.id,Admin Kota Cimahi,admin_kabkota,32.77,Kota Cimahi,/Kokab/Jawa Barat
+kota.cirebon@jejakcahaya.id,Admin Kota Cirebon,admin_kabkota,32.74,Kota Cirebon,/Kokab/Jawa Barat
+kota.depok@jejakcahaya.id,Admin Kota Depok,admin_kabkota,32.76,Kota Depok,/Kokab/Jawa Barat
+kota.sukabumi@jejakcahaya.id,Admin Kota Sukabumi,admin_kabkota,32.72,Kota Sukabumi,/Kokab/Jawa Barat
+kota.tasikmalaya@jejakcahaya.id,Admin Kota Tasikmalaya,admin_kabkota,32.78,Kota Tasikmalaya,/Kokab/Jawa Barat
+kab.bangkalan@jejakcahaya.id,Admin Kabupaten Bangkalan,admin_kabkota,35.26,Kabupaten Bangkalan,/Kokab/Jawa Timur
+kab.banyuwangi@jejakcahaya.id,Admin Kabupaten Banyuwangi,admin_kabkota,35.10,Kabupaten Banyuwangi,/Kokab/Jawa Timur
+kab.blitar@jejakcahaya.id,Admin Kabupaten Blitar,admin_kabkota,35.05,Kabupaten Blitar,/Kokab/Jawa Timur
+kab.bojonegoro@jejakcahaya.id,Admin Kabupaten Bojonegoro,admin_kabkota,35.22,Kabupaten Bojonegoro,/Kokab/Jawa Timur
+kab.bondowoso@jejakcahaya.id,Admin Kabupaten Bondowoso,admin_kabkota,35.11,Kabupaten Bondowoso,/Kokab/Jawa Timur
+kab.gresik@jejakcahaya.id,Admin Kabupaten Gresik,admin_kabkota,35.25,Kabupaten Gresik,/Kokab/Jawa Timur
+kab.jember@jejakcahaya.id,Admin Kabupaten Jember,admin_kabkota,35.09,Kabupaten Jember,/Kokab/Jawa Timur
+kab.jombang@jejakcahaya.id,Admin Kabupaten Jombang,admin_kabkota,35.17,Kabupaten Jombang,/Kokab/Jawa Timur
+kab.kediri@jejakcahaya.id,Admin Kabupaten Kediri,admin_kabkota,35.06,Kabupaten Kediri,/Kokab/Jawa Timur
+kab.lamongan@jejakcahaya.id,Admin Kabupaten Lamongan,admin_kabkota,35.24,Kabupaten Lamongan,/Kokab/Jawa Timur
+kab.lumajang@jejakcahaya.id,Admin Kabupaten Lumajang,admin_kabkota,35.08,Kabupaten Lumajang,/Kokab/Jawa Timur
+kab.madiun@jejakcahaya.id,Admin Kabupaten Madiun,admin_kabkota,35.19,Kabupaten Madiun,/Kokab/Jawa Timur
+kab.magetan@jejakcahaya.id,Admin Kabupaten Magetan,admin_kabkota,35.20,Kabupaten Magetan,/Kokab/Jawa Timur
+kab.malang@jejakcahaya.id,Admin Kabupaten Malang,admin_kabkota,35.07,Kabupaten Malang,/Kokab/Jawa Timur
+kab.mojokerto@jejakcahaya.id,Admin Kabupaten Mojokerto,admin_kabkota,35.16,Kabupaten Mojokerto,/Kokab/Jawa Timur
+kab.nganjuk@jejakcahaya.id,Admin Kabupaten Nganjuk,admin_kabkota,35.18,Kabupaten Nganjuk,/Kokab/Jawa Timur
+kab.ngawi@jejakcahaya.id,Admin Kabupaten Ngawi,admin_kabkota,35.21,Kabupaten Ngawi,/Kokab/Jawa Timur
+kab.pacitan@jejakcahaya.id,Admin Kabupaten Pacitan,admin_kabkota,35.01,Kabupaten Pacitan,/Kokab/Jawa Timur
+kab.pamekasan@jejakcahaya.id,Admin Kabupaten Pamekasan,admin_kabkota,35.28,Kabupaten Pamekasan,/Kokab/Jawa Timur
+kab.pasuruan@jejakcahaya.id,Admin Kabupaten Pasuruan,admin_kabkota,35.14,Kabupaten Pasuruan,/Kokab/Jawa Timur
+kab.ponorogo@jejakcahaya.id,Admin Kabupaten Ponorogo,admin_kabkota,35.02,Kabupaten Ponorogo,/Kokab/Jawa Timur
+kab.probolinggo@jejakcahaya.id,Admin Kabupaten Probolinggo,admin_kabkota,35.13,Kabupaten Probolinggo,/Kokab/Jawa Timur
+kab.sampang@jejakcahaya.id,Admin Kabupaten Sampang,admin_kabkota,35.27,Kabupaten Sampang,/Kokab/Jawa Timur
+kab.sidoarjo@jejakcahaya.id,Admin Kabupaten Sidoarjo,admin_kabkota,35.15,Kabupaten Sidoarjo,/Kokab/Jawa Timur
+kab.situbondo@jejakcahaya.id,Admin Kabupaten Situbondo,admin_kabkota,35.12,Kabupaten Situbondo,/Kokab/Jawa Timur
+kab.sumenep@jejakcahaya.id,Admin Kabupaten Sumenep,admin_kabkota,35.29,Kabupaten Sumenep,/Kokab/Jawa Timur
+kab.trenggalek@jejakcahaya.id,Admin Kabupaten Trenggalek,admin_kabkota,35.03,Kabupaten Trenggalek,/Kokab/Jawa Timur
+kab.tuban@jejakcahaya.id,Admin Kabupaten Tuban,admin_kabkota,35.23,Kabupaten Tuban,/Kokab/Jawa Timur
+kab.tulungagung@jejakcahaya.id,Admin Kabupaten Tulungagung,admin_kabkota,35.04,Kabupaten Tulungagung,/Kokab/Jawa Timur
+kota.batu@jejakcahaya.id,Admin Kota Batu,admin_kabkota,35.79,Kota Batu,/Kokab/Jawa Timur
+kota.blitar@jejakcahaya.id,Admin Kota Blitar,admin_kabkota,35.72,Kota Blitar,/Kokab/Jawa Timur
+kota.kediri@jejakcahaya.id,Admin Kota Kediri,admin_kabkota,35.71,Kota Kediri,/Kokab/Jawa Timur
+kota.madiun@jejakcahaya.id,Admin Kota Madiun,admin_kabkota,35.77,Kota Madiun,/Kokab/Jawa Timur
+kota.malang@jejakcahaya.id,Admin Kota Malang,admin_kabkota,35.73,Kota Malang,/Kokab/Jawa Timur
+kota.mojokerto@jejakcahaya.id,Admin Kota Mojokerto,admin_kabkota,35.76,Kota Mojokerto,/Kokab/Jawa Timur
+kota.pasuruan@jejakcahaya.id,Admin Kota Pasuruan,admin_kabkota,35.75,Kota Pasuruan,/Kokab/Jawa Timur
+kota.probolinggo@jejakcahaya.id,Admin Kota Probolinggo,admin_kabkota,35.74,Kota Probolinggo,/Kokab/Jawa Timur
+kota.surabaya@jejakcahaya.id,Admin Kota Surabaya,admin_kabkota,35.78,Kota Surabaya,/Kokab/Jawa Timur
+irvan@jejakcahaya.id,irvan,superadmin,,,
+riza@jejakcahaya.id,riza,superadmin,,,
+abdulhakim@jejakcahaya.id,abdulhakim,superadmin,,,
+trieha@jejakcahaya.id,trieha,superadmin,,,
+amu@jejakcahaya.id,amu,superadmin,,,
+eka@jejakcahaya.id,eka,superadmin,,,
+irwan@jejakcahaya.id,irwan,superadmin,,,

@@ -284,12 +284,59 @@ interface LocationDetail extends LocationSummary {
 
 ---
 
+## 9A. Field Dinamis (`app/api/fields`, `app/api/stats/fields`)
+
+Konsep, skema, dan contoh query: `docs/dynamic-fields.md`. Ringkasan endpoint:
+
+| Method & Path | Auth | Keterangan |
+|---|---|---|
+| `GET /api/fields` | sesi | Daftar definisi. Query `?active=1` (default form), `?type=mosque`, `?includeInactive=1` (admin). |
+| `POST /api/fields` | admin_nasional+ | Buat definisi field. Body: `{ key?, label, description?, fieldType, isRequired?, isActive?, appliesTo?, options?, validation?, groupLabel?, sortOrder? }`. `409 CONFLICT` bila key sudah dipakai. |
+| `PATCH /api/fields/{id}` | admin_nasional+ | Ubah label/deskripsi/wajib/aktif/opsi/validasi/urutan/`appliesTo`. Ganti `fieldType` bila sudah ada nilai → `409 FIELD_TYPE_IMMUTABLE`. |
+| `DELETE /api/fields/{id}` | superadmin | Hapus permanen hanya bila belum ada nilai; selain itu `409 HAS_VALUES` (nonaktifkan). |
+| `GET /api/locations/{id}/fields` | sesi + scope | `{ data: { definitions: [...], values: { key: value }, missing: ["key", ...] } }`. |
+| `PUT /api/locations/{id}/fields` | kontributor (miliknya) / admin wilayah (scope) | Body `{ "values": { "<key>": <nilai> } }`. Nilai `null`/kosong menghapus nilai. Validasi tipe/opsi/validasi → `400 VALIDATION_ERROR`; field wajib belum ada → `422 FIELD_REQUIRED` (`details.missing`). |
+| `POST /api/fields/{id}/files` | sesi + scope | Minta presigned PUT R2 untuk field `file`: body `{ locationId, name, size, mime }` → `{ data: { uploadUrl, key, expiresIn } }`. Batas 5 file, 5 MB, mime sesuai `validation.allowedMime`. |
+| `GET /api/stats/fields` | admin wilayah+ | Rekap field dinamis. Query: `key` (boleh berulang), `agg=sum\|avg\|count\|distribution`, `groupBy=provinsi\|kabkota\|kecamatan\|none`, `type`, `region` (scope). Respons `{ data: { fields: [...], agg, rows: [{ regionCode, regionName, value, filled, total }] } }`. Field non-numerik hanya untuk `count`/`distribution`. |
+
+Field dinamis juga diterima di payload `POST /api/locations` dan `PATCH /api/locations/{id}` melalui properti `fields: { "<key>": <nilai> }` (divalidasi sama). Kewajiban field wajib juga ditegakkan pada `POST /api/locations/{id}/verify` → `422 FIELD_REQUIRED` bila ada `missing`.
+
+## 9B. OKR & Leaderboard (`app/api/okr/*`)
+
+Konsep, rumus, dan MV: `docs/okr.md`.
+
+| Method & Path | Auth | Keterangan |
+|---|---|---|
+| `GET /api/okr/periods` | admin wilayah+ | Daftar periode (`?year=`). |
+| `POST /api/okr/periods` | admin_nasional+ | Body `{ year, quarter?, label, startsOn, endsOn }`. |
+| `PATCH /api/okr/periods/{id}` | admin_nasional+ | Ubah label/tanggal atau status `draft → active → closed`. Aktivasi mengembalikan `{ ready, issues }`; periode `closed` menolak perubahan progress (`409 PERIOD_CLOSED`). |
+| `GET /api/okr/objectives` | admin wilayah+ | Query `periodId`, `level`, `region`; hasil dibatasi scope user (admin wilayah hanya melihat progress wilayahnya; definisi tetap terlihat). |
+| `POST /api/okr/objectives` | admin_nasional+ | Body `{ periodId, regionLevel, regionCode?, parentObjectiveId?, title, description?, weight?, sortOrder? }`. |
+| `PATCH /api/okr/objectives/{id}` · `DELETE` | admin_nasional+ | Hapus ditolak bila sudah ada progress (`409 HAS_PROGRESS`), kecuali superadmin. |
+| `POST /api/okr/objectives/{id}/key-results` | admin_nasional+ | Body `{ title, measureType, unit?, dataSource, fieldId?, annualKeyResultId?, baseline, target, direction, weight }`. |
+| `PATCH /api/okr/key-results/{id}` · `DELETE` | admin_nasional+ | — |
+| `PUT /api/okr/key-results/{id}/breakdown` | admin_nasional+ | Body `{ quarters: [{ quarter, target, weight?, note? }] }` → ganti seluruh breakdown KR tahunan; respons menyertakan `sumTarget`, `annualTarget`, `diff`. |
+| `PUT /api/okr/progress` | admin wilayah (scope) / admin_nasional+ | Body `{ keyResultId, regionCode, currentValue, note?, evidenceUrl? }`. Server hitung `progressPct` & `status`. `403 OUT_OF_SCOPE`, `400 REGION_LEVEL_MISMATCH`, `409 PERIOD_CLOSED`. |
+| `GET /api/okr/progress` | admin wilayah+ | Query `keyResultId` atau `periodId&region`. |
+| `GET /api/okr/leaderboard` | admin wilayah+ | Query `periodId`, `level=provinsi\|kabkota`, `region?` (filter provinsi untuk papan kabkota), `limit?`. Respons `{ data: { period, level, refreshedAt, rows: [{ rank, regionCode, regionName, score, objectivesScored }] } }`. |
+| `POST /api/okr/leaderboard/refresh` | superadmin / admin_nasional | `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_okr_leaderboard` → `{ data: { refreshedAt } }`. |
+
+Contoh `PUT /api/okr/progress`:
+
+```json
+{ "keyResultId": 42, "regionCode": "32.04", "currentValue": 180, "note": "Data per 31 Maret", "evidenceUrl": "https://.../bukti.pdf" }
+```
+
+Respons: `{ "data": { "keyResultId": 42, "regionCode": "32.04", "currentValue": 180, "target": 200, "progressPct": 90, "status": "on_track", "updatedAt": "..." } }`.
+
+Kode error tambahan (berlaku umum): `422 FIELD_REQUIRED`, `409 FIELD_TYPE_IMMUTABLE`, `409 HAS_VALUES`, `409 HAS_PROGRESS`, `409 PERIOD_CLOSED`, `400 REGION_LEVEL_MISMATCH`.
+
 ## 10. Utilitas Internal
 
 | Method & Path | Auth | Keterangan |
 |---|---|---|
 | `GET /api/health` | publik | `{ data: { ok: true, db: "up", time } }` — `SELECT 1`; jangan bocorkan versi/stack |
-| `POST /api/cron/refresh-stats` | `Authorization: Bearer ${CRON_SECRET}` atau sesi `superadmin` | **Opsional** — `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_stats_kecamatan`; juga bisa dipicu otomatis pasca-mutasi (debounce) atau tombol admin "Segarkan Statistik" → `{ data: { refreshedAt } }`. Tanpa cron pun aplikasi tetap berjalan. |
+| `POST /api/cron/refresh-stats` | `Authorization: Bearer ${CRON_SECRET}` atau sesi `superadmin` | **Opsional** — `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_stats_kecamatan` dan `mv_okr_leaderboard`; juga bisa dipicu otomatis pasca-mutasi (debounce) atau tombol admin "Segarkan Statistik"/"Segarkan Leaderboard" → `{ data: { refreshedAt } }`. Tanpa cron pun aplikasi tetap berjalan. |
 | `GET /api/cron/cleanup` | `Authorization: Bearer ${CRON_SECRET}` | **Opsional** — hapus `otp_codes` kedaluwarsa > 24 jam, `sessions` expired > 7 hari, `login_rate_limits` window lama → `{ data: { deleted } }`. Tanpa ini, pembersihan dilakukan lazy saat query auth. |
 
 ---

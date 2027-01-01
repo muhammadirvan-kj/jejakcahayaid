@@ -112,6 +112,8 @@ Contoh `sub_ormas`: `LP Maarif`, `Aisyiyah`, `Lazismu`, `AMM`. Contoh `network_t
 
 ## 3. Kamus `location_attributes` (EAV)
 
+> **Sejak 1 Jan 2027 (ADR-0010):** daftar key baku di bawah ini adalah **metadata sistem/inti** yang boleh diisi lewat form (key tetap, bukan buatan admin). Field tambahan yang diminta pusat kapan saja (wajib/opsional, tipe bebas, direkap) memakai `field_definitions` + `location_field_values` — lihat §8.
+
 Satu baris = satu `(location_id, key)` unik. Nilai selalu TEXT; konversi tipe dilakukan di validasi zod & formatter. Key baku:
 
 | Tipe | Key | Format nilai | Wajib? | Contoh |
@@ -234,7 +236,52 @@ Semua tipe; `source='contributor'`, `status='pending'`, `created_by` = user yang
 | `notifications` | `user_id`, `type`, `title`, `body`, `link`, `is_read`, `related_entity_type`, `related_entity_id` | In-app notification |
 | `ai_bi_sessions` | `user_id`, `question`, `generated_sql`, `answer_text`, `answer_chart`, `execution_ms`, `is_cached`, `error_message` | Audit AI BI |
 | `simas_masjid` | `card` (PK), `name`, `typologi`, `address`, `image_url`, `prov_code`, `kab_code`, `kec_code`, `desa_code`, `provinsi_raw`, `kabupaten_raw`, `kecamatan_raw`, `promotion_status`, `location_id` | Staging dataset awal masjid SIMAS (320.293 baris); promosi ke `locations` per batch. Lihat `docs/masjid-simas.md` |
+| `field_definitions` | `key`, `label`, `description`, `field_type`, `is_required`, `is_active`, `applies_to`, `options`, `validation`, `group_label`, `sort_order` | Definisi field dinamis buatan admin pusat; key stabil, tipe tak bisa diubah bila sudah ada nilai |
+| `location_field_values` | `location_id`, `field_id`, `value_text`, `value_number`, `value_boolean`, `value_date`, `value_json` | Nilai field dinamis (EAV bertipe); PK `(location_id, field_id)` |
+| `okr_periods` | `year`, `quarter` (NULL = tahunan), `label`, `starts_on`, `ends_on`, `status` | Periode OKR; unik `(year, quarter)` |
+| `okr_objectives` | `period_id`, `region_level`, `region_code` (NULL = semua wilayah level), `parent_objective_id`, `title`, `weight`, `status` | Objective; kuartalan dapat menaut ke objective tahunan |
+| `okr_key_results` | `objective_id`, `annual_key_result_id`, `title`, `measure_type`, `unit`, `data_source`, `field_id`, `baseline`, `target`, `direction`, `weight` | Key Result; `data_source = dynamic_field` menaut ke `field_definitions` |
+| `okr_kr_breakdowns` | `key_result_id`, `quarter`, `target`, `weight`, `note` | Pembagian target KR tahunan per kuartal (dinamis) |
+| `okr_progress` | `key_result_id`, `region_code`, `current_value`, `progress_pct`, `status`, `note`, `evidence_url` | Capaian per wilayah; unik `(key_result_id, region_code)` |
+| `mv_okr_leaderboard` | `period_id`, `region_level`, `region_code`, `region_name`, `parent_code`, `score`, `objectives_scored`, `rank`, `refreshed_at` | Papan peringkat provinsi & kab/kota |
+
+### 7.2 Aturan seed akun Workspace
+
+`db/seed/data/workspace-accounts.csv` (110 akun: 38 `admin_provinsi`, 65 `admin_kabkota` — 27 Jabar + 38 Jatim, 7 `superadmin`) menjadi seed `users`. Kolom `role` & `region_code` mengikuti daftar; email lowercase unik. Detail & checklist: `docs/akun-workspace.md`.
 
 ### 7.1 Aturan pemetaan nama wilayah SIMAS → Kemendagri
 
 Normalisasi (NFKD ASCII, lowercase, buang kata `Kabupaten/Kab./Kota/Kecamatan/Kec./Kelurahan/Desa`, buang tanda baca) lalu cocokkan berjenjang provinsi → kab/kota (pembeda kab vs kota) → kecamatan → desa (hanya di dalam kecamatan yang sama). Alias manual yang terverifikasi ada di `db/seed/data/simas-region-aliases.csv`. Hasil: 38/38 provinsi, 503/503 kab/kota, 6.206/6.206 nama kecamatan SIMAS terpetakan; 162.166 baris (50,6%) mendapat desa/kelurahan dari alamat. Detail & angka: `docs/masjid-simas.md`.
+
+---
+
+## 8. Enum & Kamus Field Dinamis dan OKR
+
+### 8.1 `field_definitions.field_type`
+
+| Nilai | Kolom nilai | Keterangan |
+|-------|-------------|------------|
+| `text`, `textarea` | `value_text` | teks bebas; `validation.minLength/maxLength/pattern` |
+| `number` | `value_number` | desimal, `validation.min/max` |
+| `integer` | `value_number` | bilangan bulat |
+| `date` | `value_date` | ISO `YYYY-MM-DD` |
+| `boolean` | `value_boolean` | ya/tidak |
+| `select` | `value_text` | satu dari `options[].value` |
+| `multiselect` | `value_json` | array string dari `options[].value` |
+| `file` | `value_json` | array `{ key, name, size, mime }`; file di R2 prefix `fields/` |
+| `url`, `email`, `phone` | `value_text` | format divalidasi zod |
+
+`is_required` = wajib diisi sebelum verifikasi; `is_active` = tampil di form & dihitung kewajiban; `applies_to` default 6 tipe entitas (`mosque, school, pesantren, university, business, ngo`). Detail: `docs/dynamic-fields.md`.
+
+### 8.2 Enum OKR
+
+| Enum | Nilai |
+|------|-------|
+| `okr_region_level` | `nasional`, `provinsi`, `kabkota` |
+| `okr_period_status` | `draft`, `active`, `closed` |
+| `okr_measure_type` | `count`, `sum`, `average`, `percentage`, `currency`, `index`, `boolean` |
+| `okr_data_source` | `manual`, `dynamic_field`, `location_stat` |
+| `okr_direction` | `increase`, `decrease` |
+| `okr_progress_status` | `not_started`, `on_track` (≥70%), `at_risk` (≥40%), `off_track` (<40%), `achieved` (≥100%) |
+
+Detail rumus progress, rollup tahunan, dan leaderboard: `docs/okr.md`.
