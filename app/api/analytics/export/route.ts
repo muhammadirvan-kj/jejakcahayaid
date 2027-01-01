@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import * as XLSX from "xlsx";
 import { getCurrentUser } from "@/lib/auth";
 import { enforceAnalyticsRegionScope } from "@/lib/permissions";
 import { handleApiError } from "@/lib/api-response";
@@ -9,15 +10,13 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function csvCell(val: unknown): string {
+function safeExcelCell(val: unknown): string | number {
   if (val === null || val === undefined) return "";
-  let str = String(val);
-  // Cegah CSV Formula Injection (Excel / LibreOffice / Google Sheets)
+  if (typeof val === "number") return Number.isFinite(val) ? val : "";
+  const str = String(val);
+  // Cegah Excel Formula Injection
   if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+    return `'${str}`;
   }
   return str;
 }
@@ -64,6 +63,9 @@ export async function GET(req: NextRequest) {
       "Wilayah",
       "Kode Wilayah",
       "Alamat",
+      "Telepon Lokasi",
+      "Nama Pengurus / Ketua DKM",
+      "Nomor Kontak / WA DKM",
       "Latitude",
       "Longitude",
       "Level Masjid",
@@ -78,49 +80,79 @@ export async function GET(req: NextRequest) {
       "IPMI Digitalisasi",
     ];
 
-    const lines = [headers.map(csvCell).join(",")];
+    const sheetData: Array<Array<string | number>> = [headers];
     for (const r of rows) {
-      lines.push(
-        [
-          r.id,
-          r.name,
-          r.type,
-          r.status,
-          r.prov_name ?? "",
-          r.region_name ?? "",
-          r.region_code,
-          r.address ?? "",
-          r.lat ?? "",
-          r.lng ?? "",
-          r.level_masjid ?? "",
-          r.skor_ipmi_total ?? "",
-          r.ipmi_kelembagaan ?? "",
-          r.ipmi_sdm ?? "",
-          r.ipmi_dakwah ?? "",
-          r.ipmi_jamaah ?? "",
-          r.ipmi_sosial ?? "",
-          r.ipmi_ekonomi ?? "",
-          r.ipmi_aset ?? "",
-          r.ipmi_digitalisasi ?? "",
-        ]
-          .map(csvCell)
-          .join(",")
-      );
+      sheetData.push([
+        safeExcelCell(r.id),
+        safeExcelCell(r.name),
+        safeExcelCell(r.type),
+        safeExcelCell(r.status),
+        safeExcelCell(r.prov_name ?? ""),
+        safeExcelCell(r.region_name ?? ""),
+        safeExcelCell(r.region_code),
+        safeExcelCell(r.address ?? ""),
+        safeExcelCell(r.phone ?? ""),
+        safeExcelCell(r.nama_kontak_dkm ?? ""),
+        safeExcelCell(r.nomor_kontak_dkm ?? ""),
+        safeExcelCell(r.lat ?? ""),
+        safeExcelCell(r.lng ?? ""),
+        safeExcelCell(r.level_masjid ?? ""),
+        safeExcelCell(r.skor_ipmi_total ?? ""),
+        safeExcelCell(r.ipmi_kelembagaan ?? ""),
+        safeExcelCell(r.ipmi_sdm ?? ""),
+        safeExcelCell(r.ipmi_dakwah ?? ""),
+        safeExcelCell(r.ipmi_jamaah ?? ""),
+        safeExcelCell(r.ipmi_sosial ?? ""),
+        safeExcelCell(r.ipmi_ekonomi ?? ""),
+        safeExcelCell(r.ipmi_aset ?? ""),
+        safeExcelCell(r.ipmi_digitalisasi ?? ""),
+      ]);
     }
 
-    const csv = "\uFEFF" + lines.join("\r\n");
-    const stamp = new Date().toISOString().slice(0, 10);
-    const filename = `jejakcahaya-analitik-${filter.type || "all"}-${stamp}.csv`;
+    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+    ws["!cols"] = [
+      { wch: 10 },
+      { wch: 32 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 22 },
+      { wch: 24 },
+      { wch: 14 },
+      { wch: 36 },
+      { wch: 18 },
+      { wch: 26 },
+      { wch: 20 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 16 },
+      { wch: 15 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 14 },
+      { wch: 14 },
+      { wch: 14 },
+      { wch: 14 },
+      { wch: 12 },
+      { wch: 16 },
+    ];
 
-    return new NextResponse(csv, {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Data Tabular");
+    const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const filename = `jejakcahaya-data-${filter.type || "all"}-${stamp}.xlsx`;
+
+    return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
-        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${filename}"`,
       },
     });
   } catch (err) {
     console.error("api/analytics/export GET error:", err);
-    return handleApiError(err, "Gagal mengekspor data analitik.");
+    return handleApiError(err, "Gagal mengekspor data Excel.");
   }
 }

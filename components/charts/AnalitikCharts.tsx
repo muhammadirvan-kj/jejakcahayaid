@@ -15,6 +15,7 @@ import {
   Legend,
 } from "recharts";
 import { Download } from "lucide-react";
+import * as XLSX from "xlsx";
 
 const COLORS = [
   "#10B981",
@@ -39,18 +40,16 @@ export default function AnalitikCharts({
   coords,
   levels,
 }: AnalitikChartProps) {
-  const handleExportCsv = () => {
-    const header = "Provinsi,Total Masjid,Koordinat Akurat\n";
-    const body = topProvinces
-      .map((p) => `"${p.name}",${p.total},${p.coord_ok}`)
-      .join("\n");
-    const blob = new Blob([header + body], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "analitik-jejakcahaya-provinsi.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportXlsx = () => {
+    const rows = [
+      ["Provinsi", "Total Masjid", "Koordinat Akurat"],
+      ...topProvinces.map((p) => [p.name, p.total, p.coord_ok]),
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!cols"] = [{ wch: 28 }, { wch: 16 }, { wch: 18 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Rekap Provinsi");
+    XLSX.writeFile(wb, "analitik-jejakcahaya-provinsi.xlsx");
   };
 
   return (
@@ -64,11 +63,11 @@ export default function AnalitikCharts({
         </div>
         <button
           type="button"
-          onClick={handleExportCsv}
+          onClick={handleExportXlsx}
           className="inline-flex items-center gap-2 rounded-[10px] bg-gradient-to-r from-[#10B981] to-[#059669] px-4 py-2 text-xs font-semibold text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)]"
         >
           <Download className="h-4 w-4" />
-          Export CSV Provinsi
+          Export Excel (.xlsx) Provinsi
         </button>
       </div>
 

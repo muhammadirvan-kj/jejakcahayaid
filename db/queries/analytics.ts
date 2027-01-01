@@ -292,6 +292,9 @@ export async function getAnalyticsExportRows(
     region_name: string | null;
     region_code: string;
     address: string | null;
+    phone: string | null;
+    nama_kontak_dkm: string | null;
+    nomor_kontak_dkm: string | null;
     lat: number | null;
     lng: number | null;
     level_masjid: string | null;
@@ -311,6 +314,9 @@ export async function getAnalyticsExportRows(
        r.name AS region_name,
        l.region_code,
        l.address,
+       l.phone,
+       dkm_nama.value_text AS nama_kontak_dkm,
+       dkm_hp.value_text AS nomor_kontak_dkm,
        l.lat::float8 AS lat,
        l.lng::float8 AS lng,
        lvl.value_text AS level_masjid,
@@ -325,6 +331,10 @@ export async function getAnalyticsExportRows(
        d8.value_number::float8 AS ipmi_digitalisasi
      ${BASE_JOIN}
      LEFT JOIN regions prov_r ON prov_r.code = LEFT(l.region_code, 2) AND prov_r.level = 1
+     LEFT JOIN field_definitions fd_dkm_nama ON fd_dkm_nama.key = 'nama_kontak_dkm'
+     LEFT JOIN location_field_values dkm_nama ON dkm_nama.location_id = l.id AND dkm_nama.field_id = fd_dkm_nama.id
+     LEFT JOIN field_definitions fd_dkm_hp ON fd_dkm_hp.key = 'nomor_kontak_dkm'
+     LEFT JOIN location_field_values dkm_hp ON dkm_hp.location_id = l.id AND dkm_hp.field_id = fd_dkm_hp.id
      LEFT JOIN field_definitions fd1 ON fd1.key = 'ipmi_kelembagaan'
      LEFT JOIN location_field_values d1 ON d1.location_id = l.id AND d1.field_id = fd1.id
      LEFT JOIN field_definitions fd2 ON fd2.key = 'ipmi_sdm'

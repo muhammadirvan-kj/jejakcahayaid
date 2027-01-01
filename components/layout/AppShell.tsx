@@ -11,6 +11,7 @@ import {
   School,
   Store,
   HeartHandshake,
+  Map,
   MapPin,
   PlusCircle,
   CheckSquare,
@@ -38,6 +39,7 @@ const SUPERADMIN_ONLY_PATHS = [
   "/pengguna",
   "/pengaturan/field-dinamis",
   "/pengaturan/jabatan-sdm",
+  "/pengaturan/wilayah",
   "/pengaturan/sistem",
 ];
 
@@ -123,6 +125,7 @@ const NAV_GROUPS: Array<{
     items: [
       { href: "/pengaturan/field-dinamis", label: "Field Dinamis", icon: SlidersHorizontal, superAdminOnly: true },
       { href: "/pengaturan/jabatan-sdm", label: "Master Jabatan SDM", icon: Briefcase, superAdminOnly: true },
+      { href: "/pengaturan/wilayah", label: "Master Wilayah", icon: Map, superAdminOnly: true },
       { href: "/pengaturan/sistem", label: "Konfigurasi Sistem", icon: Settings, superAdminOnly: true },
       { href: "/pengguna", label: "Akun Workspace", icon: Users, superAdminOnly: true },
       { href: "/profil", label: "Profil Saya", icon: UserCircle },
@@ -182,7 +185,13 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
   if (pathname === "/analitik") {
     return {
       title: "Analitik & Export",
-      subtitle: "Agregat tipologi masjid, progres koordinat, dan unduh CSV",
+      subtitle: "Agregat tipologi masjid, progres koordinat, dan unduh Excel (.xlsx)",
+    };
+  }
+  if (pathname === "/pengaturan/wilayah") {
+    return {
+      title: "Master Wilayah",
+      subtitle: "Kelola data referensi wilayah Provinsi, Kab/Kota, Kecamatan, dan Desa/Kelurahan",
     };
   }
   if (pathname === "/pengaturan/field-dinamis") {

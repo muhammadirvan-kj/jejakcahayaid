@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
+  Download,
   Eye,
   MapPin,
   Pencil,
@@ -517,6 +518,17 @@ export default function DirektoriTypePage() {
     if (res.ok) await load();
   };
 
+  const exportXlsxUrl = useMemo(() => {
+    const sp = new URLSearchParams();
+    sp.set("type", type);
+    if (q.trim()) sp.set("q", q.trim());
+    if (statusFilter) sp.set("status", statusFilter);
+    if (provCode) sp.set("prov", provCode);
+    if (kabCode) sp.set("kab", kabCode);
+    if (kecCode) sp.set("kec", kecCode);
+    return `/api/analytics/export?${sp.toString()}`;
+  }, [type, q, statusFilter, provCode, kabCode, kecCode]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
@@ -524,13 +536,22 @@ export default function DirektoriTypePage() {
           <h2 className="text-base font-bold">Direktori {meta.plural}</h2>
           <p className="text-xs text-[var(--text-muted)]">{meta.shortDesc}</p>
         </div>
-        <Link
-          href={`/kontribusi/tambah?type=${type}`}
-          className="inline-flex items-center gap-2 rounded-[10px] bg-gradient-to-r from-[#10B981] to-[#059669] px-4 py-2 text-sm font-semibold text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)]"
-        >
-          <PlusCircle className="h-4 w-4" />
-          Tambah {meta.label}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={exportXlsxUrl}
+            className="inline-flex items-center gap-2 rounded-[10px] border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-sm font-semibold text-emerald-500 hover:bg-emerald-500/20"
+          >
+            <Download className="h-4 w-4" />
+            Export Excel (.xlsx)
+          </a>
+          <Link
+            href={`/kontribusi/tambah?type=${type}`}
+            className="inline-flex items-center gap-2 rounded-[10px] bg-gradient-to-r from-[#10B981] to-[#059669] px-4 py-2 text-sm font-semibold text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)]"
+          >
+            <PlusCircle className="h-4 w-4" />
+            Tambah {meta.label}
+          </Link>
+        </div>
       </div>
 
       {type === "mosque" && (

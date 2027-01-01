@@ -311,7 +311,7 @@ export function AnalitikDashboard({
               className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-gradient-to-r from-[#10B981] to-[#059669] px-4 text-xs font-semibold text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)] hover:opacity-95"
             >
               <Download className="h-3.5 w-3.5" />
-              Export CSV ({formatNumber(scorecard.total_locations)} data)
+              Export Excel (.xlsx) ({formatNumber(scorecard.total_locations)} data)
             </a>
           </div>
         </div>
