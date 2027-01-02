@@ -120,7 +120,6 @@ const NAV_GROUPS: Array<{
     items: [
       { href: "/tugas/marking", label: "Tugas & Marking", icon: CheckSquare },
       { href: "/kontribusi/tambah", label: "Tambah Lokasi", icon: PlusCircle },
-      { href: "/kontribusi/antrian", label: "Antrian Verifikasi", icon: CheckSquare },
       { href: "/sdm", label: "Data SDM Wilayah", icon: UsersRound },
       { href: "/kolaborasi", label: "Data Kolaborasi", icon: Handshake },
     ],

@@ -796,22 +796,6 @@ export default function DirektoriTypePage() {
                 ))}
               </div>
               <SearchableSelect
-                value={statusFilter}
-                onChange={(v) => {
-                  setStatusFilter(v);
-                  setPage(1);
-                }}
-                options={[
-                  { value: "", label: "Semua Status" },
-                  { value: "verified", label: "Terverifikasi" },
-                  { value: "pending", label: "Pending" },
-                  { value: "needs_revision", label: "Perlu Revisi" },
-                  { value: "rejected", label: "Ditolak" },
-                ]}
-                placeholder="Semua Status"
-                className="w-40"
-              />
-              <SearchableSelect
                 value={photoFilter}
                 onChange={(v) => {
                   setPhotoFilter(v as "" | "true" | "false");
@@ -1001,7 +985,7 @@ export default function DirektoriTypePage() {
               <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-500">
                 Edit {meta.label}
               </h3>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
                     Nama *
@@ -1021,21 +1005,6 @@ export default function DirektoriTypePage() {
                     value={editAddress}
                     onChange={(e) => setEditAddress(e.target.value)}
                     className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] px-3 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[var(--text-muted)]">
-                    Status
-                  </label>
-                  <SearchableSelect
-                    value={editStatus}
-                    onChange={setEditStatus}
-                    options={[
-                      { value: "verified", label: "Terverifikasi" },
-                      { value: "pending", label: "Pending" },
-                      { value: "needs_revision", label: "Perlu Revisi" },
-                      { value: "rejected", label: "Ditolak" },
-                    ]}
                   />
                 </div>
               </div>
@@ -1072,7 +1041,6 @@ export default function DirektoriTypePage() {
                       <th className="px-4 py-3">Kontak DKM</th>
                     )}
                     <th className="px-4 py-3">Marking &amp; Level</th>
-                    <th className="px-4 py-3">Verifikasi</th>
                     <th className="px-4 py-3">Koordinat</th>
                     <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
@@ -1135,10 +1103,6 @@ export default function DirektoriTypePage() {
                   )}
                   {rows.length > 0 &&
                     rows.map((r, idx) => {
-                      const badge = STATUS_BADGE[r.status] ?? {
-                        label: r.status,
-                        className: "bg-slate-500/15 text-slate-500",
-                      };
                       return (
                         <tr key={r.id} className="hover:bg-[var(--bg-hover)]">
                           <td className="px-4 py-3 text-center text-xs text-[var(--text-dim)]">
@@ -1230,13 +1194,6 @@ export default function DirektoriTypePage() {
                                 </span>
                               )}
                             </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${badge.className}`}
-                            >
-                              {badge.label}
-                            </span>
                           </td>
                           <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
                             {r.lat && r.lng ? (

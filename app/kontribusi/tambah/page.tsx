@@ -81,7 +81,6 @@ export default function TambahLokasiPage() {
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [dynValues, setDynValues] = useState<Record<string, unknown>>({});
   const [ipmiChecklist, setIpmiChecklist] = useState<Record<string, boolean>>({});
-  const [policyAutoVerify, setPolicyAutoVerify] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -89,7 +88,6 @@ export default function TambahLokasiPage() {
     id: string;
     name: string;
     type: LocationType;
-    status: string;
   } | null>(null);
 
   useEffect(() => {
@@ -100,14 +98,6 @@ export default function TambahLokasiPage() {
     fetch("/api/fields")
       .then((r) => r.json())
       .then((j) => setFields(j.data ?? []))
-      .catch(() => {});
-    fetch("/api/settings/system")
-      .then((r) => r.json())
-      .then((j) => {
-        if (typeof j.auto_verify_new_locations === "boolean") {
-          setPolicyAutoVerify(j.auto_verify_new_locations);
-        }
-      })
       .catch(() => {});
   }, []);
 
@@ -201,12 +191,10 @@ export default function TambahLokasiPage() {
         return;
       }
       const savedName = name.trim();
-      const savedStatus = json.status || (policyAutoVerify ? "verified" : "pending");
       setSavedResult({
         id: String(json.id),
         name: savedName,
         type,
-        status: savedStatus,
       });
       toast.success(
         `Lokasi "${savedName}" berhasil disimpan (#${json.id}).`
@@ -487,21 +475,14 @@ export default function TambahLokasiPage() {
       <div className="space-y-4">
         <div className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-5 space-y-4">
           <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-600">
-            Simpan Kontribusi
+            Simpan Lokasi
           </h3>
 
           <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-3 text-xs">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-            <div>
-              <div className="font-semibold text-[var(--heading-text)]">
-                Kebijakan Sistem:{" "}
-                {policyAutoVerify
-                  ? "Langsung Terverifikasi"
-                  : "Masuk Antrian Verifikasi"}
-              </div>
-              <div className="mt-0.5 text-[var(--text-muted)]">
-                Diatur terpusat oleh Superadmin di menu Konfigurasi Sistem.
-              </div>
+            <div className="text-[var(--text-muted)]">
+              Data lokasi yang disimpan akan langsung tampil aktif di Direktori
+              &amp; Peta.
             </div>
           </div>
 
@@ -517,11 +498,7 @@ export default function TambahLokasiPage() {
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-gradient-to-r from-[#10B981] to-[#059669] text-sm font-semibold text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)] disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
-            {submitting
-              ? "Menyimpan..."
-              : policyAutoVerify
-                ? "Simpan & Langsung Terbitkan"
-                : "Simpan ke Antrian Verifikasi"}
+            {submitting ? "Menyimpan..." : "Simpan Lokasi Baru"}
           </button>
         </div>
       </div>
@@ -544,13 +521,8 @@ export default function TambahLokasiPage() {
                 </h3>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
                   <strong>{savedResult.name}</strong> (#{savedResult.id}) telah
-                  tersimpan dengan status{" "}
-                  <strong>
-                    {savedResult.status === "verified"
-                      ? "Terverifikasi"
-                      : "Menunggu Verifikasi"}
-                  </strong>
-                  . Apa yang ingin Anda lakukan selanjutnya?
+                  tersimpan dan langsung aktif di Direktori &amp; Peta. Apa yang
+                  ingin Anda lakukan selanjutnya?
                 </p>
               </div>
             </div>

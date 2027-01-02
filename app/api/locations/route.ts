@@ -12,7 +12,6 @@ import {
   listLocations,
   type DynamicFieldFilterValue,
 } from "@/db/queries/locations";
-import { getAutoVerifyNewLocations } from "@/db/queries/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -178,14 +177,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const systemAutoVerify = await getAutoVerifyNewLocations();
-    const canAutoVerify =
-      systemAutoVerify &&
-      (user.role === "superadmin" ||
-        user.role === "admin_nasional" ||
-        user.role === "admin_provinsi" ||
-        user.role === "admin_kabkota");
-
     const locationId = await createLocation({
       regionCode: parsed.region_code,
       type: parsed.type,
@@ -196,12 +187,12 @@ export async function POST(req: NextRequest) {
       phone: parsed.phone,
       description: parsed.description,
       userEmail: user.email,
-      autoVerify: canAutoVerify,
+      autoVerify: true,
       dynamicValues: parsed.dynamic_values,
     });
 
     return NextResponse.json(
-      { id: locationId, status: canAutoVerify ? "verified" : "pending" },
+      { id: locationId, status: "verified" },
       { status: 201 }
     );
   } catch (err) {

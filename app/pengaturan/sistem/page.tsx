@@ -9,8 +9,6 @@ import {
 import { getSessionUser } from "@/lib/auth";
 import { isNationalAdmin } from "@/lib/permissions";
 import { getOverviewStats } from "@/db/queries/stats";
-import { getAutoVerifyNewLocations } from "@/db/queries/settings";
-import { SystemPolicyCard } from "@/components/pengaturan/SystemPolicyCard";
 import { formatNumber } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +19,6 @@ export default async function KonfigurasiSistemPage() {
     redirect("/");
   }
   let dbConnected = false;
-  let autoVerifyNewLocations = true;
   let stats = {
     regions: 0,
     users: 0,
@@ -32,12 +29,8 @@ export default async function KonfigurasiSistemPage() {
   };
 
   try {
-    const [overview, autoVer] = await Promise.all([
-      getOverviewStats(),
-      getAutoVerifyNewLocations(),
-    ]);
+    const overview = await getOverviewStats();
     stats = overview.stats;
-    autoVerifyNewLocations = autoVer;
     dbConnected = true;
   } catch (err) {
     console.error("KonfigurasiSistem DB check error:", err);
@@ -110,8 +103,6 @@ export default async function KonfigurasiSistemPage() {
           </p>
         </div>
       </section>
-
-      <SystemPolicyCard initialAutoVerify={autoVerifyNewLocations} />
 
       <section className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-6">
         <div className="flex items-center gap-2">
