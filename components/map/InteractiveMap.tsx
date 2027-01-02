@@ -316,62 +316,142 @@ export default function InteractiveMap({
       const maxTotal = Math.max(...clusters.map((c) => c.total), 1);
 
       for (const c of clusters) {
-        if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng)) continue;
-        bounds.push([c.lat, c.lng]);
-
-        const ratio = Math.sqrt(c.total / maxTotal);
-        const markedFraction = c.total > 0 ? c.marked / c.total : 0;
-        const markedRatio = Math.round(markedFraction * 1000) / 10;
-        // Gradasi dinamis: 0% = slate gelap (#334155), makin tinggi % termarking makin pekat ke warna segmen (mis. ungu #7C3AED)
-        const bgColor = interpolateHexColor("#334155", color, markedFraction);
-        const compactCount =
-          c.total >= 1000
-            ? `${(c.total / 1000).toFixed(c.total >= 10000 ? 0 : 1)}rb`
-            : String(c.total);
-        const size = Math.round(32 + ratio * 14);
-        const fontSize = compactCount.length >= 4 ? 10 : 11;
-
-        const icon = L.divIcon({
-          className: "jc-cluster-circle",
-          html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:${bgColor};color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);font-family:sans-serif;font-size:${fontSize}px;font-weight:700;line-height:1;cursor:pointer;transform:translate(-50%,-50%);">${compactCount}</div>`,
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
-        });
-
-        const marker = L.marker([c.lat, c.lng], { icon });
-        marker.bindTooltip(
-          `<div style="font-family:sans-serif;font-size:12px;line-height:1.4">
-            <strong>${escapeHtml(c.name)}</strong><br/>
-            Total: <b>${formatNumber(c.total)}</b> · Termarking: <b>${formatNumber(c.marked)}</b> (${markedRatio}%)<br/>
-            <span style="color:#64748b;font-size:10px">Klik untuk lihat titik di wilayah ini</span>
-          </div>`,
-          { direction: "top", offset: [0, -14] }
-        );
-        marker.on("click", () => {
-          if (c.level === 1) {
-            setProvCode(c.code);
-            setKabCode("");
-            setKecCode("");
-            setDesaCode("");
-            setViewMode("points");
-          } else if (c.level === 2) {
-            setKabCode(c.code);
-            setKecCode("");
-            setDesaCode("");
-            setViewMode("points");
-          } else if (c.level === 3) {
-            setKecCode(c.code);
-            setDesaCode("");
-            setViewMode("points");
-          }
-        });
-        marker.addTo(layer);
+        if (Number.isFinite(c.lat) && Number.isFinite(c.lng)) {
+          bounds.push([c.lat, c.lng]);
+        }
       }
 
       if (bounds.length > 0 && effectiveRegion) {
-        map.fitBounds(L.latLngBounds(bounds), { padding: [40, 40], maxZoom: 11 });
+        map.fitBounds(L.latLngBounds(bounds), { padding: [45, 45], maxZoom: 11 });
       }
-      return;
+
+      const renderNonOverlappingClusters = () => {
+        layer.clearLayers();
+        const validClusters = clusters.filter(
+          (c) => Number.isFinite(c.lat) && Number.isFinite(c.lng)
+        );
+        if (validClusters.length === 0) return;
+
+        // Compact circle sizes for level 2/3 so dense kab/kota fit cleanly
+        const minSize = validClusters[0].level === 1 ? 32 : 28;
+        const spreadSize = validClusters[0].level === 1 ? 14 : 10;
+
+        const nodes = validClusters.map((c, idx) => {
+          const ratio = Math.sqrt(c.total / maxTotal);
+          const size = Math.round(minSize + ratio * spreadSize);
+          const pt = map.latLngToLayerPoint([c.lat, c.lng]);
+          return {
+            c,
+            idx,
+            size,
+            r: size / 2,
+            origX: pt.x,
+            origY: pt.y,
+            x: pt.x,
+            y: pt.y,
+          };
+        });
+
+        // Fast iterative 2D circle collision resolution in screen pixels
+        const GAP = 4;
+        for (let iter = 0; iter < 32; iter++) {
+          let moved = false;
+          for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+              const a = nodes[i];
+              const b = nodes[j];
+              let dx = b.x - a.x;
+              let dy = b.y - a.y;
+              let dist = Math.hypot(dx, dy);
+              const minDist = a.r + b.r + GAP;
+              if (dist < minDist) {
+                if (dist < 0.01) {
+                  const angle = ((i * 137.5 + j * 47) % 360) * (Math.PI / 180);
+                  dx = Math.cos(angle);
+                  dy = Math.sin(angle);
+                  dist = 1;
+                }
+                const overlap = (minDist - dist) / 2;
+                const ux = dx / dist;
+                const uy = dy / dist;
+                a.x -= ux * overlap;
+                a.y -= uy * overlap;
+                b.x += ux * overlap;
+                b.y += uy * overlap;
+                moved = true;
+              }
+            }
+          }
+          if (!moved) break;
+        }
+
+        for (const node of nodes) {
+          const { c, size, x, y, origX, origY } = node;
+          const markedFraction = c.total > 0 ? c.marked / c.total : 0;
+          const markedRatio = Math.round(markedFraction * 1000) / 10;
+          const bgColor = interpolateHexColor("#334155", color, markedFraction);
+          const compactCount =
+            c.total >= 1000
+              ? `${(c.total / 1000).toFixed(c.total >= 10000 ? 0 : 1)}rb`
+              : String(c.total);
+          const fontSize = compactCount.length >= 4 ? 9.5 : 10.5;
+
+          const displaced = Math.hypot(x - origX, y - origY);
+          const displayLatLng = map.layerPointToLatLng(L.point(x, y));
+
+          if (displaced > 6) {
+            L.polyline([[c.lat, c.lng], [displayLatLng.lat, displayLatLng.lng]], {
+              color: "#475569",
+              weight: 1.2,
+              opacity: 0.45,
+              dashArray: "2 3",
+              interactive: false,
+            }).addTo(layer);
+          }
+
+          const icon = L.divIcon({
+            className: "jc-cluster-circle",
+            html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:${bgColor};color:#ffffff;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);font-family:sans-serif;font-size:${fontSize}px;font-weight:700;line-height:1;cursor:pointer;transform:translate(-50%,-50%);">${compactCount}</div>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          });
+
+          const marker = L.marker(displayLatLng, { icon });
+          marker.bindTooltip(
+            `<div style="font-family:sans-serif;font-size:12px;line-height:1.4">
+              <strong>${escapeHtml(c.name)}</strong><br/>
+              Total: <b>${formatNumber(c.total)}</b> · Termarking: <b>${formatNumber(c.marked)}</b> (${markedRatio}%)<br/>
+              <span style="color:#64748b;font-size:10px">Klik untuk lihat titik di wilayah ini</span>
+            </div>`,
+            { direction: "top", offset: [0, -14] }
+          );
+          marker.on("click", () => {
+            if (c.level === 1) {
+              setProvCode(c.code);
+              setKabCode("");
+              setKecCode("");
+              setDesaCode("");
+              setViewMode("points");
+            } else if (c.level === 2) {
+              setKabCode(c.code);
+              setKecCode("");
+              setDesaCode("");
+              setViewMode("points");
+            } else if (c.level === 3) {
+              setKecCode(c.code);
+              setDesaCode("");
+              setViewMode("points");
+            }
+          });
+          marker.addTo(layer);
+        }
+      };
+
+      renderNonOverlappingClusters();
+      map.on("zoomend", renderNonOverlappingClusters);
+      return () => {
+        map.off("zoomend", renderNonOverlappingClusters);
+      };
     }
 
     if (points.length === 0) return;
