@@ -774,14 +774,13 @@ export async function getLocationDetail(id: string) {
               l.geo_precision, l.status, l.source,
               l.phone, l.description,
               l.external_ref AS simas_card,
-              sm.image_url AS simas_image_url,
+              NULL::text AS simas_image_url,
               l.created_at::text AS created_at,
               l.updated_at::text AS updated_at
        FROM locations l
        LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
        LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
        LEFT JOIN regions rc ON rc.code = l.region_code
-       LEFT JOIN simas_masjid sm ON sm.card = l.external_ref
        WHERE l.id = $1`,
       [id]
     ),

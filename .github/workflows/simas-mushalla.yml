@@ -1,0 +1,62 @@
+name: SIMAS Mushalla Import (Hemat)
+
+on:
+  workflow_dispatch:
+    inputs:
+      concurrency:
+        description: "Jumlah worker detail per runner"
+        required: false
+        default: "8"
+        type: string
+      rate_per_sec:
+        description: "Batas request per detik per runner"
+        required: false
+        default: "4.5"
+        type: string
+      max_minutes:
+        description: "Durasi maksimal per run (menit)"
+        required: false
+        default: "220"
+        type: string
+  schedule:
+    # Lanjut otomatis tiap 4 jam sampai semua halaman selesai (resumable).
+    - cron: "0 */4 * * *"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/simas-mushalla.yml"
+      - "scripts/import/simas-mushalla.mjs"
+
+concurrency:
+  group: simas-mushalla
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 250
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pg driver
+        run: npm install --no-save pg
+
+      - name: Import SIMAS Mushalla shard ${{ matrix.shard }} (streaming ke locations)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "10"
+          CONCURRENCY: ${{ inputs.concurrency || '8' }}
+          RATE_PER_SEC: ${{ inputs.rate_per_sec || '4.5' }}
+          MAX_MINUTES: ${{ inputs.max_minutes || '220' }}
+        run: node scripts/import/simas-mushalla.mjs

@@ -20,6 +20,15 @@ interface SimasProgressData {
   detail_fetched: number;
   coord_ok: number;
   total_locations_mosque: number;
+  masjid_target?: number;
+  masjid_synced?: number;
+  masjid_remaining?: number;
+  mushalla_target?: number;
+  mushalla_synced?: number;
+  mushalla_remaining?: number;
+  pages_done?: number;
+  pages_total?: number;
+  retry_pending?: number;
   breakdown_level: "provinsi" | "kabkota" | "kecamatan";
   breakdown: Array<{
     code: string;
@@ -81,7 +90,7 @@ export function SimasMigrationProgressCard({
               Progress Migrasi SIMAS → Locations
             </h3>
             <p className="text-[11px] text-[var(--text-muted)]">
-              Monitoring real-time data masjid SIMAS staging yang sudah terinput ke tabel produksi
+              Monitoring real-time data masjid &amp; mushalla SIMAS yang sudah terinput ke tabel produksi
             </p>
           </div>
         </div>
@@ -116,7 +125,7 @@ export function SimasMigrationProgressCard({
         <div className="mb-1.5 flex items-center justify-between text-xs">
           <span className="font-semibold text-[var(--heading-text)]">
             {data ? formatNumber(data.promoted) : "—"} /{" "}
-            {data ? formatNumber(data.total_simas) : "—"} masjid SIMAS terinput
+            {data ? formatNumber(data.total_simas) : "—"} masjid &amp; mushalla SIMAS terinput
           </span>
           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
             {pct}%
@@ -128,6 +137,33 @@ export function SimasMigrationProgressCard({
             style={{ width: `${Math.min(100, Math.max(pct > 0 ? 1.5 : 0, pct))}%` }}
           />
         </div>
+        {data && typeof data.masjid_target === "number" && (
+          <div className="mt-2.5 grid gap-2 text-[11px] sm:grid-cols-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card-subtle)] px-2.5 py-1.5">
+              <span className="font-semibold text-[var(--heading-text)]">Masjid</span>
+              <span className="text-[var(--text-muted)]">
+                <strong className="text-emerald-600 dark:text-emerald-400">
+                  {formatNumber(data.masjid_synced ?? 0)}
+                </strong>{" "}
+                / {formatNumber(data.masjid_target)} terinput
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card-subtle)] px-2.5 py-1.5">
+              <span className="font-semibold text-[var(--heading-text)]">Mushalla</span>
+              <span className="text-[var(--text-muted)]">
+                <strong className="text-emerald-600 dark:text-emerald-400">
+                  {formatNumber(data.mushalla_synced ?? 0)}
+                </strong>{" "}
+                / {formatNumber(data.mushalla_target ?? 0)} terinput
+                {data.pages_total ? (
+                  <span className="ml-1.5">
+                    · hal. {formatNumber(data.pages_done ?? 0)}/{formatNumber(data.pages_total)}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 4 Mini Metrics */}
@@ -137,7 +173,7 @@ export function SimasMigrationProgressCard({
         <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] px-3 py-2.5">
           <div className="flex items-center gap-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
             <Database className="h-3 w-3" />
-            Total SIMAS Staging
+            Total Target SIMAS
           </div>
           <div className="mt-1 font-[family-name:var(--font-cabin)] text-lg font-bold">
             {data ? formatNumber(data.total_simas) : "—"}
@@ -163,7 +199,7 @@ export function SimasMigrationProgressCard({
         <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 px-3 py-2.5">
           <div className="flex items-center gap-1 text-[10px] font-semibold uppercase text-purple-600 dark:text-purple-400">
             <Layers className="h-3 w-3" />
-            Total Masjid di Locations
+            Total Masjid &amp; Mushalla
           </div>
           <div className="mt-1 font-[family-name:var(--font-cabin)] text-lg font-bold">
             {data ? formatNumber(data.total_locations_mosque) : "—"}
