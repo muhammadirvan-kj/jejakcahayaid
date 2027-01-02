@@ -6,11 +6,31 @@ import { apiError, handleApiError } from "@/lib/api-response";
 import { validateCoordinate } from "@/lib/geo";
 import {
   deleteLocation,
+  getLocationDetail,
   getLocationRegionCode,
   updateLocation,
 } from "@/db/queries/locations";
 
 export const dynamic = "force-dynamic";
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getCurrentUser();
+    const { id } = await context.params;
+    const detail = await getLocationDetail(id);
+    if (!detail) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
+    }
+    assertRegionScope(user, detail.location.region_code);
+    return NextResponse.json(detail);
+  } catch (err) {
+    console.error("api/locations/[id] GET error:", err);
+    return handleApiError(err, "Gagal memuat detail lokasi.");
+  }
+}
 
 const optionalCoord = z
   .union([z.number(), z.string(), z.null()])
