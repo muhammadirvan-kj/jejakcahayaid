@@ -43,7 +43,7 @@ export interface MapPoint {
 export interface MapClusterItem {
   code: string;
   name: string;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
   lat: number;
   lng: number;
   total: number;
@@ -440,6 +440,9 @@ export default function InteractiveMap({
             } else if (c.level === 3) {
               setKecCode(c.code);
               setDesaCode("");
+              setViewMode("cluster");
+            } else if (c.level === 4) {
+              setDesaCode(c.code);
               setViewMode("points");
             }
           });
@@ -839,6 +842,7 @@ export default function InteractiveMap({
             onChange={(v) => {
               setKecCode(v);
               setDesaCode("");
+              setViewMode("cluster");
             }}
             options={[
               { value: "", label: "Semua Kecamatan" },
@@ -849,7 +853,10 @@ export default function InteractiveMap({
           />
           <SearchableSelect
             value={desaCode}
-            onChange={setDesaCode}
+            onChange={(v) => {
+              setDesaCode(v);
+              setViewMode(v ? "points" : "cluster");
+            }}
             options={[
               { value: "", label: "Semua Desa/Kelurahan" },
               ...desas.map((d) => ({ value: d.code, label: d.name })),

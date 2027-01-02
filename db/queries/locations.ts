@@ -455,7 +455,7 @@ export async function bulkVerifyLocations(
 export interface MapClusterItem {
   code: string;
   name: string;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
   lat: number;
   lng: number;
   total: number;
@@ -727,13 +727,14 @@ export async function listMapPoints(input: {
     (requestedMode === "auto" &&
       !input.q &&
       !hasDynamic &&
-      regionLen <= 5 &&
-      summary.total > 500);
+      regionLen <= 8 &&
+      summary.total > 50);
 
   if (shouldCluster) {
-    const clusterLevel: 1 | 2 | 3 =
-      regionLen === 0 ? 1 : regionLen <= 2 ? 2 : 3;
-    const prefixLen = clusterLevel === 1 ? 2 : clusterLevel === 2 ? 5 : 8;
+    const clusterLevel: 1 | 2 | 3 | 4 =
+      regionLen === 0 ? 1 : regionLen <= 2 ? 2 : regionLen <= 5 ? 3 : 4;
+    const prefixLen =
+      clusterLevel === 1 ? 2 : clusterLevel === 2 ? 5 : clusterLevel === 3 ? 8 : 13;
 
     const validCoordFilter = `l.lat IS NOT NULL AND l.lng IS NOT NULL AND l.lat BETWEEN -12 AND 7 AND l.lng BETWEEN 94 AND 142 AND NOT (ABS(l.lat + 1.8015) < 0.03 AND ABS(l.lng - 116.1475) < 0.03)`;
 
