@@ -3,6 +3,11 @@ import { query } from "@/lib/db";
 import { validateCoordinate } from "@/lib/geo";
 import { IPMI_DIMENSIONS } from "@/lib/ipmi";
 
+const DIR_SUMMARY_CACHE = new Map<
+  string,
+  { expiresAt: number; value: { total: number; marked: number; unmarked: number } }
+>();
+
 function buildIpmiChecklistConditions(
   dimKey: string,
   indicatorIds: string[],
@@ -206,7 +211,42 @@ export async function listLocations(input: ListLocationsParams) {
   }
   const whereSql = dataWhere.length > 0 ? `WHERE ${dataWhere.join(" AND ")}` : "";
 
-  const [dataRes, countRes, summaryRes] = await Promise.all([
+  const hasDynamic = Boolean(
+    input.dynamicFilters && Object.keys(input.dynamicFilters).length > 0
+  );
+  const canCacheSummary = !input.q && !hasDynamic;
+  const summaryCacheKey = canCacheSummary
+    ? `dir:${input.type ?? ""}|${input.status ?? ""}|${input.region ?? ""}`
+    : "";
+
+  const cachedSummary = canCacheSummary
+    ? DIR_SUMMARY_CACHE.get(summaryCacheKey)
+    : undefined;
+  const summaryPromise =
+    cachedSummary && cachedSummary.expiresAt > Date.now()
+      ? Promise.resolve(cachedSummary.value)
+      : query<{ total: number; marked: number; unmarked: number }>(
+          `WITH ${MARKED_CTE_SQL}
+           SELECT
+             COUNT(*)::int AS total,
+             COUNT(*) FILTER (WHERE ml.location_id IS NOT NULL)::int AS marked,
+             COUNT(*) FILTER (WHERE ml.location_id IS NULL)::int AS unmarked
+           FROM locations l
+           LEFT JOIN marked_locs ml ON ml.location_id = l.id
+           ${baseWhereSql}`,
+          params
+        ).then((r) => {
+          const val = r.rows[0] ?? { total: 0, marked: 0, unmarked: 0 };
+          if (canCacheSummary) {
+            DIR_SUMMARY_CACHE.set(summaryCacheKey, {
+              expiresAt: Date.now() + 60_000,
+              value: val,
+            });
+          }
+          return val;
+        });
+
+  const [dataRes, summary] = await Promise.all([
     query(
       `SELECT l.id, l.region_code, r.name AS region_name,
               rp.name AS prov_name,
@@ -226,29 +266,24 @@ export async function listLocations(input: ListLocationsParams) {
        LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
        LEFT JOIN regions rc ON rc.code = LEFT(l.region_code, 8) AND rc.level = 3
        ${whereSql}
-       ORDER BY l.created_at DESC, l.id DESC
+       ORDER BY l.id DESC
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, input.limit, input.offset]
     ),
-    query<{ total: number }>(
-      `SELECT count(*)::int AS total FROM locations l ${whereSql}`,
-      params
-    ),
-    query<{ total: number; marked: number; unmarked: number }>(
-      `SELECT
-         COUNT(*)::int AS total,
-         COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
-         COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
-       FROM locations l
-       ${baseWhereSql}`,
-      params
-    ),
+    summaryPromise,
   ]);
+
+  const total =
+    input.marked === "marked"
+      ? summary.marked
+      : input.marked === "unmarked"
+        ? summary.unmarked
+        : summary.total;
 
   return {
     data: dataRes.rows,
-    total: countRes.rows[0]?.total ?? 0,
-    summary: summaryRes.rows[0] ?? { total: 0, marked: 0, unmarked: 0 },
+    total,
+    summary,
   };
 }
 

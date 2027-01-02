@@ -566,7 +566,11 @@ export default function DirektoriTypePage() {
                 Total {meta.plural}
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
-                {formatNumber(summary.total)}
+                {loading ? (
+                  <span className="inline-block h-6 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+                ) : (
+                  formatNumber(summary.total)
+                )}
               </div>
             </button>
             <button
@@ -587,14 +591,17 @@ export default function DirektoriTypePage() {
                   Sudah Termarking
                 </span>
                 <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[10px]">
-                  {summary.total > 0
-                    ? Math.round((summary.marked / summary.total) * 100)
-                    : 0}
-                  %
+                  {loading
+                    ? "..."
+                    : `${summary.total > 0 ? Math.round((summary.marked / summary.total) * 100) : 0}%`}
                 </span>
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
-                {formatNumber(summary.marked)}
+                {loading ? (
+                  <span className="inline-block h-6 w-20 animate-pulse rounded bg-purple-200/70 dark:bg-purple-900/50" />
+                ) : (
+                  formatNumber(summary.marked)
+                )}
               </div>
             </button>
             <button
@@ -615,14 +622,17 @@ export default function DirektoriTypePage() {
                   Belum Termarking
                 </span>
                 <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px]">
-                  {summary.total > 0
-                    ? Math.round((summary.unmarked / summary.total) * 100)
-                    : 0}
-                  %
+                  {loading
+                    ? "..."
+                    : `${summary.total > 0 ? Math.round((summary.unmarked / summary.total) * 100) : 0}%`}
                 </span>
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
-                {formatNumber(summary.unmarked)}
+                {loading ? (
+                  <span className="inline-block h-6 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+                ) : (
+                  formatNumber(summary.unmarked)
+                )}
               </div>
             </button>
           </div>
@@ -919,14 +929,32 @@ export default function DirektoriTypePage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--table-border)]">
                   {loading && (
-                    <tr>
-                      <td
-                        colSpan={type === "mosque" ? 10 : 9}
-                        className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
-                      >
-                        Memuat data {meta.plural.toLowerCase()}...
-                      </td>
-                    </tr>
+                    <>
+                      <tr>
+                        <td
+                          colSpan={type === "mosque" ? 10 : 9}
+                          className="px-5 py-4 text-center"
+                        >
+                          <div className="inline-flex items-center gap-2.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+                            Sedang memuat data {meta.plural.toLowerCase()}, mohon tunggu sebentar...
+                          </div>
+                        </td>
+                      </tr>
+                      {[0, 1, 2, 3, 4].map((idx) => (
+                        <tr key={`sk-${idx}`} className="animate-pulse">
+                          <td colSpan={type === "mosque" ? 10 : 9} className="px-5 py-3">
+                            <div className="flex items-center gap-4">
+                              <div className="h-4 w-8 rounded bg-slate-200 dark:bg-slate-800" />
+                              <div className="h-4 flex-1 rounded bg-slate-200 dark:bg-slate-800" />
+                              <div className="h-4 w-28 rounded bg-slate-200 dark:bg-slate-800" />
+                              <div className="h-4 w-24 rounded bg-slate-200 dark:bg-slate-800" />
+                              <div className="h-4 w-20 rounded bg-slate-200 dark:bg-slate-800" />
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </>
                   )}
                   {!loading && rows.length === 0 && (
                     <tr>
