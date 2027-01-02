@@ -86,7 +86,7 @@ export function SearchableSelect({
   };
 
   return (
-    <div ref={containerRef} className={`relative ${className}`}>
+    <div ref={containerRef} className={`relative ${open ? "z-[1100]" : ""} ${className}`}>
       <button
         type="button"
         disabled={disabled}
@@ -130,7 +130,7 @@ export function SearchableSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1 min-w-[220px] overflow-hidden rounded-[12px] border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl">
+        <div className="absolute left-0 right-0 z-[1100] mt-1 min-w-[220px] overflow-hidden rounded-[12px] border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl">
           <div className="flex items-center gap-2 border-b border-[var(--border-color)] px-2.5 py-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             <input

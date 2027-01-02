@@ -18,9 +18,10 @@ on:
         required: false
         default: "220"
         type: string
-  schedule:
-    # Lanjut otomatis tiap 4 jam sampai semua halaman selesai (resumable).
-    - cron: "0 */4 * * *"
+  # Cron dimatikan karena impor 11.020 halaman mushalla sudah 100% tuntas (2 Jan 2027).
+  # Aktifkan kembali atau gunakan workflow_dispatch jika perlu sinkronisasi ulang.
+  # schedule:
+  #   - cron: "0 */4 * * *"
   push:
     branches: [main]
     paths:

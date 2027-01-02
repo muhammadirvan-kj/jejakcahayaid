@@ -305,23 +305,17 @@ export default function InteractiveMap({
 
         const ratio = Math.sqrt(c.total / maxTotal);
         const markedRatio = c.total > 0 ? Math.round((c.marked / c.total) * 100) : 0;
-        const bgColor = c.marked > 0 ? color : "#1e293b";
-        const shortName = c.name
-          .replace(/^PROVINSI\s+/i, "")
-          .replace(/^KABUPATEN\s+/i, "Kab. ")
-          .replace(/^KOTA\s+/i, "Kota ")
-          .replace(/^DAERAH ISTIMEWA\s+/i, "DI ")
-          .replace(/^DKI\s+/i, "DKI ");
+        const bgColor = c.marked > 0 ? color : "#881337";
         const compactCount =
-          c.total >= 1000 ? `${(c.total / 1000).toFixed(1)}rb` : String(c.total);
-        const padX = Math.round(7 + ratio * 3);
+          c.total >= 1000
+            ? `${(c.total / 1000).toFixed(c.total >= 10000 ? 0 : 1)}rb`
+            : String(c.total);
+        const size = Math.round(32 + ratio * 14);
+        const fontSize = compactCount.length >= 4 ? 10 : 11;
 
         const icon = L.divIcon({
-          className: "jc-cluster-pill",
-          html: `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px ${padX}px;border-radius:9999px;background:${bgColor};color:#ffffff;border:1.5px solid rgba(255,255,255,0.92);box-shadow:0 2px 8px rgba(15,23,42,0.28);font-family:sans-serif;font-size:10.5px;line-height:1.2;cursor:pointer;transform:translate(-50%,-50%);">
-            <span style="font-weight:600;max-width:92px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(shortName)}</span>
-            <span style="background:rgba(255,255,255,0.22);padding:1px 5px;border-radius:9999px;font-weight:800;font-size:10px;">${compactCount}</span>
-          </div>`,
+          className: "jc-cluster-circle",
+          html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:${bgColor};color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.32);font-family:sans-serif;font-size:${fontSize}px;font-weight:700;line-height:1;cursor:pointer;transform:translate(-50%,-50%);">${compactCount}</div>`,
           iconSize: [0, 0],
           iconAnchor: [0, 0],
         });
@@ -615,7 +609,7 @@ export default function InteractiveMap({
       </div>
 
       {/* Compact Filter Bar + Region Cascade + Modal Trigger */}
-      <div className="space-y-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
+      <div className="relative z-30 space-y-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
         <div className="flex flex-wrap items-center gap-2.5">
           <DataTableSearch
             value={q}
@@ -795,7 +789,7 @@ export default function InteractiveMap({
       />
 
       {/* Map Container */}
-      <div className="overflow-hidden rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)]">
+      <div className="relative z-0 isolate overflow-hidden rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
           <div className="flex items-center gap-2">
             <MapPin className="h-3.5 w-3.5 text-purple-500" />

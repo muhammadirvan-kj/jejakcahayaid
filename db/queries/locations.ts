@@ -463,6 +463,39 @@ export interface MapClusterItem {
   unmarked: number;
 }
 
+const MAP_CLUSTER_CACHE = new Map<
+  string,
+  {
+    expiresAt: number;
+    result: {
+      renderMode: "cluster";
+      rows: never[];
+      clusters: MapClusterItem[];
+      summary: {
+        total: number;
+        exact: number;
+        kecamatan: number;
+        unknown: number;
+        marked: number;
+        unmarked: number;
+      };
+      truncated: false;
+    };
+  }
+>();
+
+const MARKED_CTE_SQL = `marked_locs AS (
+  SELECT DISTINCT lfv_m.location_id
+  FROM location_field_values lfv_m
+  JOIN field_definitions fd_m ON fd_m.id = lfv_m.field_id
+  WHERE (
+    ($1 = 'mosque' AND fd_m.key IN ('level_masjid', 'skor_ipmi_total', 'ipmi_checklist')
+      AND (lfv_m.value_text IS NOT NULL OR lfv_m.value_number IS NOT NULL OR lfv_m.value_json IS NOT NULL))
+    OR ($1 <> 'mosque' AND fd_m.key IN ('skor_kesiapan', 'level_kesiapan', 'status_binaan')
+      AND (lfv_m.value_text IS NOT NULL OR lfv_m.value_number IS NOT NULL))
+  )
+)`;
+
 export async function listMapPoints(input: {
   type: string;
   region?: string;
@@ -586,12 +619,31 @@ export async function listMapPoints(input: {
     }
   }
 
+  const hasDynamic = Boolean(
+    input.dynamicFilters && Object.keys(input.dynamicFilters).length > 0
+  );
+  const requestedMode = input.mode ?? "auto";
+  const isUnfilteredNational =
+    !input.region &&
+    !input.q &&
+    !input.status &&
+    (!input.marked || input.marked === "all") &&
+    !hasDynamic;
+
+  const cacheKey = `${input.type}:${requestedMode}`;
+  if (isUnfilteredNational && (requestedMode === "auto" || requestedMode === "cluster")) {
+    const cached = MAP_CLUSTER_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
+  }
+
   const baseWhereSql = baseWhere.join(" AND ");
   const pointsWhere = [...baseWhere];
   if (input.marked === "marked") {
-    pointsWhere.push(MARKED_SQL_EXPR);
+    pointsWhere.push(`ml.location_id IS NOT NULL`);
   } else if (input.marked === "unmarked") {
-    pointsWhere.push(`NOT (${MARKED_SQL_EXPR})`);
+    pointsWhere.push(`ml.location_id IS NULL`);
   }
   const pointsWhereSql = pointsWhere.join(" AND ");
 
@@ -603,14 +655,16 @@ export async function listMapPoints(input: {
     marked: number;
     unmarked: number;
   }>(
-    `SELECT
+    `WITH ${MARKED_CTE_SQL}
+     SELECT
        COUNT(*)::int AS total,
        COUNT(*) FILTER (WHERE l.geo_precision = 'exact' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS exact,
        COUNT(*) FILTER (WHERE l.geo_precision = 'kecamatan' AND l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS kecamatan,
        COUNT(*) FILTER (WHERE l.geo_precision = 'unknown' OR l.lat IS NULL OR l.lng IS NULL)::int AS unknown,
-       COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
-       COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
+       COUNT(*) FILTER (WHERE ml.location_id IS NOT NULL)::int AS marked,
+       COUNT(*) FILTER (WHERE ml.location_id IS NULL)::int AS unmarked
      FROM locations l
+     LEFT JOIN marked_locs ml ON ml.location_id = l.id
      WHERE ${baseWhereSql}`,
     params
   );
@@ -624,10 +678,6 @@ export async function listMapPoints(input: {
     unmarked: 0,
   };
 
-  const hasDynamic = Boolean(
-    input.dynamicFilters && Object.keys(input.dynamicFilters).length > 0
-  );
-  const requestedMode = input.mode ?? "auto";
   const shouldCluster =
     requestedMode === "cluster" ||
     (requestedMode === "auto" &&
@@ -651,15 +701,17 @@ export async function listMapPoints(input: {
       marked: number;
       unmarked: number;
     }>(
-      `SELECT
+      `WITH ${MARKED_CTE_SQL}
+       SELECT
          LEFT(l.region_code, ${prefixLen}) AS code,
          COALESCE(r.name, LEFT(l.region_code, ${prefixLen})) AS name,
          AVG(l.lat)::float8 AS lat,
          AVG(l.lng)::float8 AS lng,
          COUNT(*)::int AS total,
-         COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked,
-         COUNT(*) FILTER (WHERE NOT (${MARKED_SQL_EXPR}))::int AS unmarked
+         COUNT(*) FILTER (WHERE ml.location_id IS NOT NULL)::int AS marked,
+         COUNT(*) FILTER (WHERE ml.location_id IS NULL)::int AS unmarked
        FROM locations l
+       LEFT JOIN marked_locs ml ON ml.location_id = l.id
        LEFT JOIN regions r
          ON r.code = LEFT(l.region_code, ${prefixLen}) AND r.level = ${clusterLevel}
        WHERE ${pointsWhereSql}
@@ -685,13 +737,22 @@ export async function listMapPoints(input: {
         unmarked: c.unmarked,
       }));
 
-    return {
+    const result = {
       renderMode: "cluster" as const,
-      rows: [],
+      rows: [] as never[],
       clusters,
       summary,
-      truncated: false,
+      truncated: false as const,
     };
+
+    if (isUnfilteredNational) {
+      MAP_CLUSTER_CACHE.set(cacheKey, {
+        expiresAt: Date.now() + 60_000,
+        result,
+      });
+    }
+
+    return result;
   }
 
   const MAX_POINTS = 12000;
@@ -705,7 +766,7 @@ export async function listMapPoints(input: {
   // so Sumatra/Java/etc. are never blank, and avoid full-table sort on 320k+ rows.
   const samplingClause =
     sampleStep > 1
-      ? `AND ((l.id % ${sampleStep} = 0) OR (${MARKED_SQL_EXPR}))`
+      ? `AND ((l.id % ${sampleStep} = 0) OR (ml.location_id IS NOT NULL))`
       : "";
 
   const pointsRes = await query<{
@@ -716,10 +777,12 @@ export async function listMapPoints(input: {
     region_code: string;
     is_marked: boolean;
   }>(
-    `SELECT l.id::text AS id, l.name, l.lat::float8 AS lat, l.lng::float8 AS lng,
+    `WITH ${MARKED_CTE_SQL}
+     SELECT l.id::text AS id, l.name, l.lat::float8 AS lat, l.lng::float8 AS lng,
             l.region_code,
-            (${MARKED_SQL_EXPR}) AS is_marked
+            (ml.location_id IS NOT NULL) AS is_marked
      FROM locations l
+     LEFT JOIN marked_locs ml ON ml.location_id = l.id
      WHERE ${pointsWhereSql}
        AND l.lat IS NOT NULL AND l.lng IS NOT NULL
        ${samplingClause}

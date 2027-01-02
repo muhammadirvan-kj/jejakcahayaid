@@ -71,7 +71,7 @@ export function MultiCheckSelect({
   }, [values, options, placeholder]);
 
   return (
-    <div ref={containerRef} className={`relative ${className}`}>
+    <div ref={containerRef} className={`relative ${open ? "z-[1100]" : ""} ${className}`}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -106,7 +106,7 @@ export function MultiCheckSelect({
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-1 w-full rounded-[12px] border border-[var(--border-color)] bg-[var(--bg-card)] p-2 shadow-xl">
+        <div className="absolute z-[1100] mt-1 w-full rounded-[12px] border border-[var(--border-color)] bg-[var(--bg-card)] p-2 shadow-xl">
           <div className="relative mb-2">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--text-muted)]" />
             <input
