@@ -304,15 +304,26 @@ export default function InteractiveMap({
         bounds.push([c.lat, c.lng]);
 
         const ratio = Math.sqrt(c.total / maxTotal);
-        const size = Math.round(30 + ratio * 28);
         const markedRatio = c.total > 0 ? Math.round((c.marked / c.total) * 100) : 0;
-        const bgColor = c.marked > 0 ? color : "#334155";
+        const bgColor = c.marked > 0 ? color : "#1e293b";
+        const shortName = c.name
+          .replace(/^PROVINSI\s+/i, "")
+          .replace(/^KABUPATEN\s+/i, "Kab. ")
+          .replace(/^KOTA\s+/i, "Kota ")
+          .replace(/^DAERAH ISTIMEWA\s+/i, "DI ")
+          .replace(/^DKI\s+/i, "DKI ");
+        const compactCount =
+          c.total >= 1000 ? `${(c.total / 1000).toFixed(1)}rb` : String(c.total);
+        const padX = Math.round(7 + ratio * 3);
 
         const icon = L.divIcon({
-          className: "jc-cluster-bubble",
-          html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bgColor};color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${size > 44 ? 12 : 11}px;font-family:sans-serif;cursor:pointer;">${c.total >= 1000 ? `${(c.total / 1000).toFixed(1)}k` : c.total}</div>`,
-          iconSize: [size, size],
-          iconAnchor: [size / 2, size / 2],
+          className: "jc-cluster-pill",
+          html: `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px ${padX}px;border-radius:9999px;background:${bgColor};color:#ffffff;border:1.5px solid rgba(255,255,255,0.92);box-shadow:0 2px 8px rgba(15,23,42,0.28);font-family:sans-serif;font-size:10.5px;line-height:1.2;cursor:pointer;transform:translate(-50%,-50%);">
+            <span style="font-weight:600;max-width:92px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(shortName)}</span>
+            <span style="background:rgba(255,255,255,0.22);padding:1px 5px;border-radius:9999px;font-weight:800;font-size:10px;">${compactCount}</span>
+          </div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
         });
 
         const marker = L.marker([c.lat, c.lng], { icon });
@@ -322,7 +333,7 @@ export default function InteractiveMap({
             Total: <b>${formatNumber(c.total)}</b> · Termarking: <b>${formatNumber(c.marked)}</b> (${markedRatio}%)<br/>
             <span style="color:#64748b;font-size:10px">Klik untuk lihat titik di wilayah ini</span>
           </div>`,
-          { direction: "top", offset: [0, -size / 2] }
+          { direction: "top", offset: [0, -14] }
         );
         marker.on("click", () => {
           if (c.level === 1) {
@@ -803,7 +814,7 @@ export default function InteractiveMap({
                   {formatNumber(points.length)}
                 </strong>{" "}
                 titik {label} berkoordinat
-                {truncated ? " (maks 15.000 — filter wilayah untuk detail penuh)" : ""}
+                {truncated ? " (sampel merata nasional — pilih provinsi/kab-kota untuk semua titik)" : ""}
               </span>
             )}
           </div>
@@ -845,7 +856,24 @@ export default function InteractiveMap({
             {loading && <span className="text-emerald-500">Memuat...</span>}
           </div>
         </div>
-        <div ref={mapElRef} className="h-[580px] w-full" />
+        <div className="relative">
+          {loading && (
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col items-center">
+              <div className="h-1 w-full overflow-hidden bg-emerald-500/20">
+                <div className="h-full w-1/2 animate-pulse rounded-full bg-emerald-500" />
+              </div>
+              <div className="mt-3 inline-flex items-center gap-2.5 rounded-full border border-emerald-500/30 bg-[var(--bg-card)]/95 px-4 py-2 text-xs font-semibold text-[var(--heading-text)] shadow-lg backdrop-blur-xs">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-500" />
+                <span>
+                  {viewMode === "points"
+                    ? "Memuat sebaran titik peta..."
+                    : "Memuat peta & agregasi wilayah..."}
+                </span>
+              </div>
+            </div>
+          )}
+          <div ref={mapElRef} className="h-[580px] w-full" />
+        </div>
       </div>
     </div>
   );

@@ -694,7 +694,20 @@ export async function listMapPoints(input: {
     };
   }
 
-  const MAX_POINTS = 15000;
+  const MAX_POINTS = 12000;
+  const isNationalUnfiltered =
+    !input.region && !input.q && !hasDynamic && summary.total > MAX_POINTS;
+  const sampleStep = isNationalUnfiltered
+    ? Math.max(2, Math.ceil(summary.total / MAX_POINTS))
+    : 1;
+
+  // For national view (>12k rows), sample evenly across all provinces (plus always include marked points)
+  // so Sumatra/Java/etc. are never blank, and avoid full-table sort on 320k+ rows.
+  const samplingClause =
+    sampleStep > 1
+      ? `AND ((l.id % ${sampleStep} = 0) OR (${MARKED_SQL_EXPR}))`
+      : "";
+
   const pointsRes = await query<{
     id: string;
     name: string;
@@ -707,8 +720,9 @@ export async function listMapPoints(input: {
             l.region_code,
             (${MARKED_SQL_EXPR}) AS is_marked
      FROM locations l
-     WHERE ${pointsWhereSql} AND l.lat IS NOT NULL AND l.lng IS NOT NULL
-     ORDER BY (${MARKED_SQL_EXPR}) DESC, l.id DESC
+     WHERE ${pointsWhereSql}
+       AND l.lat IS NOT NULL AND l.lng IS NOT NULL
+       ${samplingClause}
      LIMIT ${MAX_POINTS}`,
     params
   );
@@ -722,7 +736,7 @@ export async function listMapPoints(input: {
     rows: validRows,
     clusters: [] as MapClusterItem[],
     summary,
-    truncated: pointsRes.rows.length >= MAX_POINTS,
+    truncated: isNationalUnfiltered || pointsRes.rows.length >= MAX_POINTS,
   };
 }
 
