@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
+  Camera,
   CheckCircle2,
   CircleDashed,
   Download,
@@ -50,6 +51,7 @@ interface LocationRow {
   lat: string | null;
   lng: string | null;
   phone?: string | null;
+  has_photo?: boolean;
   is_marked?: boolean;
   level_masjid?: string | null;
   skor_ipmi_total?: number | null;
@@ -78,6 +80,7 @@ export default function DirektoriTypePage() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [markedFilter, setMarkedFilter] = useState<"" | "marked" | "unmarked">("");
+  const [photoFilter, setPhotoFilter] = useState<"" | "true" | "false">("");
   const [provCode, setProvCode] = useState("");
   const [kabCode, setKabCode] = useState("");
   const [kecCode, setKecCode] = useState("");
@@ -121,6 +124,8 @@ export default function DirektoriTypePage() {
     const sp = new URLSearchParams(window.location.search);
     setQ(sp.get("q") ?? "");
     setStatusFilter(sp.get("status") ?? "");
+    const hp = sp.get("has_photo");
+    setPhotoFilter(hp === "true" || hp === "false" ? hp : "");
     setProvCode(sp.get("prov") ?? "");
     setKabCode(sp.get("kab") ?? "");
     setKecCode(sp.get("kec") ?? "");
@@ -235,6 +240,7 @@ export default function DirektoriTypePage() {
     const sp = new URLSearchParams();
     if (q.trim()) sp.set("q", q.trim());
     if (statusFilter) sp.set("status", statusFilter);
+    if (photoFilter) sp.set("has_photo", photoFilter);
     if (provCode) sp.set("prov", provCode);
     if (kabCode) sp.set("kab", kabCode);
     if (kecCode) sp.set("kec", kecCode);
@@ -249,6 +255,7 @@ export default function DirektoriTypePage() {
     hydrated,
     q,
     statusFilter,
+    photoFilter,
     provCode,
     kabCode,
     kecCode,
@@ -269,6 +276,7 @@ export default function DirektoriTypePage() {
       if (q.trim()) sp.set("q", q.trim());
       if (statusFilter) sp.set("status", statusFilter);
       if (markedFilter) sp.set("marked", markedFilter);
+      if (photoFilter) sp.set("has_photo", photoFilter);
       if (effectiveRegion) sp.set("region", effectiveRegion);
       if (activeDynamicCount > 0) {
         sp.set("df", JSON.stringify(cleanedDynamicFilters));
@@ -288,6 +296,7 @@ export default function DirektoriTypePage() {
     q,
     statusFilter,
     markedFilter,
+    photoFilter,
     effectiveRegion,
     activeDynamicCount,
     cleanedDynamicFilters,
@@ -304,6 +313,7 @@ export default function DirektoriTypePage() {
     setQ("");
     setStatusFilter("");
     setMarkedFilter("");
+    setPhotoFilter("");
     setProvCode(scope.isProvAdmin || scope.isKabAdmin ? scope.provCode : "");
     setKabCode(scope.isKabAdmin ? scope.kabCode : "");
     setKecCode("");
@@ -332,6 +342,16 @@ export default function DirektoriTypePage() {
         label: `Status: ${lbl}`,
         onRemove: () => {
           setStatusFilter("");
+          setPage(1);
+        },
+      });
+    }
+    if (photoFilter) {
+      chips.push({
+        id: "has_photo",
+        label: photoFilter === "true" ? "Foto: Ada Foto" : "Foto: Tanpa Foto",
+        onRemove: () => {
+          setPhotoFilter("");
           setPage(1);
         },
       });
@@ -422,6 +442,7 @@ export default function DirektoriTypePage() {
   }, [
     q,
     statusFilter,
+    photoFilter,
     provCode,
     kabCode,
     kecCode,
@@ -486,6 +507,7 @@ export default function DirektoriTypePage() {
     sp.set("type", type);
     if (q.trim()) sp.set("q", q.trim());
     if (statusFilter) sp.set("status", statusFilter);
+    if (photoFilter) sp.set("has_photo", photoFilter);
     if (provCode) sp.set("prov", provCode);
     if (kabCode) sp.set("kab", kabCode);
     if (kecCode) sp.set("kec", kecCode);
@@ -689,6 +711,20 @@ export default function DirektoriTypePage() {
                 placeholder="Semua Status"
                 className="w-40"
               />
+              <SearchableSelect
+                value={photoFilter}
+                onChange={(v) => {
+                  setPhotoFilter(v as "" | "true" | "false");
+                  setPage(1);
+                }}
+                options={[
+                  { value: "", label: "Semua Foto" },
+                  { value: "true", label: "Ada Foto" },
+                  { value: "false", label: "Tanpa Foto" },
+                ]}
+                placeholder="Semua Foto"
+                className="w-36"
+              />
               <button
                 type="button"
                 onClick={() => setShowAdvanced(true)}
@@ -706,7 +742,7 @@ export default function DirektoriTypePage() {
                   </span>
                 )}
               </button>
-              {(activeChips.length > 0 || markedFilter) && (
+              {(activeChips.length > 0 || markedFilter || photoFilter) && (
                 <button
                   type="button"
                   onClick={resetAllFilters}
@@ -988,12 +1024,23 @@ export default function DirektoriTypePage() {
                             {(page - 1) * pageSize + idx + 1}
                           </td>
                           <td className="px-4 py-3">
-                            <Link
-                              href={`/lokasi/${r.id}`}
-                              className="font-semibold text-[var(--heading-text)] hover:text-emerald-500 hover:underline"
-                            >
-                              {r.name}
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Link
+                                href={`/lokasi/${r.id}`}
+                                className="font-semibold text-[var(--heading-text)] hover:text-emerald-500 hover:underline"
+                              >
+                                {r.name}
+                              </Link>
+                              {r.has_photo && (
+                                <span
+                                  title="Lokasi ini memiliki foto"
+                                  className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-300"
+                                >
+                                  <Camera className="h-2.5 w-2.5" />
+                                  Foto
+                                </span>
+                              )}
+                            </div>
                             {r.address && (
                               <div className="text-xs text-[var(--text-muted)]">
                                 {r.address}

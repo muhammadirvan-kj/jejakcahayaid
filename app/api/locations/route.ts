@@ -19,6 +19,7 @@ const listLocationsQuerySchema = z.object({
   type: z.string().trim().optional().default(""),
   status: z.string().trim().optional().default(""),
   marked: z.enum(["", "all", "marked", "unmarked"]).catch(""),
+  has_photo: z.enum(["", "true", "false"]).catch(""),
   q: z.string().trim().optional().default(""),
   region: z.string().trim().optional().default(""),
   df: z.string().trim().optional().default(""),
@@ -107,6 +108,7 @@ export async function GET(req: NextRequest) {
       type: sp.get("type") ?? undefined,
       status: sp.get("status") ?? undefined,
       marked: sp.get("marked") ?? undefined,
+      has_photo: sp.get("has_photo") ?? undefined,
       q: sp.get("q") ?? undefined,
       region: sp.get("region") ?? undefined,
       df: sp.get("df") ?? undefined,
@@ -120,6 +122,12 @@ export async function GET(req: NextRequest) {
       type: parsed.type,
       status: parsed.status,
       marked: parsed.marked || undefined,
+      hasPhoto:
+        parsed.has_photo === "true"
+          ? true
+          : parsed.has_photo === "false"
+            ? false
+            : undefined,
       q: parsed.q,
       region: scopedRegion,
       dynamicFilters,

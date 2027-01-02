@@ -72,6 +72,7 @@ export interface ListLocationsParams {
   type?: string;
   status?: string;
   marked?: string;
+  hasPhoto?: boolean;
   q?: string;
   region?: string;
   dynamicFilters?: Record<string, DynamicFieldFilterValue>;
@@ -107,6 +108,11 @@ export async function listLocations(input: ListLocationsParams) {
   if (input.region) {
     params.push(`${input.region}%`);
     where.push(`l.region_code LIKE $${params.length}`);
+  }
+  if (input.hasPhoto === true) {
+    where.push(`l.has_photo = true`);
+  } else if (input.hasPhoto === false) {
+    where.push(`COALESCE(l.has_photo, false) = false`);
   }
   if (input.dynamicFilters) {
     for (const [key, val] of Object.entries(input.dynamicFilters)) {
@@ -216,7 +222,7 @@ export async function listLocations(input: ListLocationsParams) {
   );
   const canCacheSummary = !input.q && !hasDynamic;
   const summaryCacheKey = canCacheSummary
-    ? `dir:${input.type ?? ""}|${input.status ?? ""}|${input.region ?? ""}`
+    ? `dir:${input.type ?? ""}|${input.status ?? ""}|${input.region ?? ""}|${input.hasPhoto ?? ""}`
     : "";
 
   const cachedSummary = canCacheSummary
