@@ -1,0 +1,48 @@
+name: SIMAS Photos Sync (1x Backfill)
+
+on:
+  workflow_dispatch:
+    inputs:
+      concurrency:
+        description: "Jumlah worker per runner"
+        required: false
+        default: "6"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/simas-photos.yml"
+      - "scripts/import/simas-photos.mjs"
+
+concurrency:
+  group: simas-photos-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pg driver
+        run: npm install --no-save pg
+
+      - name: Sync SIMAS Photos shard ${{ matrix.shard }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "10"
+          CONCURRENCY: ${{ inputs.concurrency || '6' }}
+          MAX_MINUTES: "75"
+        run: node scripts/import/simas-photos.mjs
