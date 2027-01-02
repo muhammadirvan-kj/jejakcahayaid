@@ -284,22 +284,34 @@ export default async function LocationDetailPage({
             Belum ada foto untuk lokasi ini.
           </p>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div
+            className={
+              allPhotos.length === 1
+                ? "max-w-2xl"
+                : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            }
+          >
             {allPhotos.map((p) => (
-              <div
+              <a
                 key={p.id}
-                className="overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)]"
+                href={p.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] transition hover:border-emerald-500/50"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={p.url}
                   alt={p.caption}
-                  className="h-48 w-full object-cover"
+                  className="max-h-[460px] w-full bg-slate-100 object-contain dark:bg-slate-900/60"
                 />
-                <div className="px-3 py-2 text-xs text-[var(--text-muted)]">
-                  {p.caption}
+                <div className="flex items-center justify-between px-3 py-2 text-xs text-[var(--text-muted)]">
+                  <span>{p.caption}</span>
+                  <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    Buka ukuran penuh ↗
+                  </span>
                 </div>
-              </div>
+              </a>
             ))}
           </div>
         )}

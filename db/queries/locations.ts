@@ -929,6 +929,7 @@ export async function getLocationDetail(id: string) {
               l.type, l.name, l.address,
               l.lat::float8 AS lat, l.lng::float8 AS lng,
               l.geo_precision, l.status, l.source,
+              l.has_photo,
               l.phone, l.description,
               l.external_ref AS simas_card,
               NULL::text AS simas_image_url,
@@ -977,9 +978,53 @@ export async function getLocationDetail(id: string) {
   const location = locRes.rows[0] ?? null;
   if (!location) return null;
 
+  let photos = photosRes.rows;
+
+  // On-demand fetch & cache SIMAS photo URL when location has_photo=true and location_photos is empty
+  if (
+    photos.length === 0 &&
+    location.source === "kemenag_import" &&
+    (location as { has_photo?: boolean }).has_photo &&
+    location.simas_card
+  ) {
+    try {
+      const endpoint = location.simas_card.startsWith("02.") ? "mushalla" : "masjid";
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const simasRes = await fetch(
+        `https://simas.kemenag.go.id/api/simas/wilayah/profil/${endpoint}?q=${encodeURIComponent(location.name)}&perPage=10`,
+        { signal: controller.signal, cache: "no-store" }
+      );
+      clearTimeout(timer);
+      if (simasRes.ok) {
+        const json = (await simasRes.json()) as {
+          data?: Array<{ card?: string; image?: string | null }>;
+        };
+        const match = json.data?.find(
+          (item) => item.card === location.simas_card && item.image
+        );
+        if (match?.image) {
+          location.simas_image_url = match.image;
+          const ins = await query<{ id: string; url: string; caption: string | null }>(
+            `INSERT INTO location_photos (location_id, url, caption, sort_order)
+             VALUES ($1, $2, $3, 0)
+             RETURNING id::text AS id, url, caption`,
+            [id, match.image, "Foto utama (SIMAS Kemenag)"]
+          ).catch(() => null);
+          if (ins?.rows?.[0]) {
+            photos = [ins.rows[0]];
+            location.simas_image_url = null;
+          }
+        }
+      }
+    } catch {
+      // Ignore SIMAS timeout/network errors
+    }
+  }
+
   return {
     location,
     fields: fieldsRes.rows,
-    photos: photosRes.rows,
+    photos,
   };
 }
