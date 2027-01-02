@@ -721,25 +721,27 @@ export async function listMapPoints(input: {
     unmarked: 0,
   };
 
+  const regionLen = input.region?.length ?? 0;
   const shouldCluster =
     requestedMode === "cluster" ||
     (requestedMode === "auto" &&
-      !input.region &&
       !input.q &&
       !hasDynamic &&
-      summary.total > 2000);
+      regionLen <= 5 &&
+      summary.total > 500);
 
   if (shouldCluster) {
-    const regionLen = input.region?.length ?? 0;
     const clusterLevel: 1 | 2 | 3 =
       regionLen === 0 ? 1 : regionLen <= 2 ? 2 : 3;
     const prefixLen = clusterLevel === 1 ? 2 : clusterLevel === 2 ? 5 : 8;
 
+    const validCoordFilter = `l.lat IS NOT NULL AND l.lng IS NOT NULL AND l.lat BETWEEN -12 AND 7 AND l.lng BETWEEN 94 AND 142 AND NOT (ABS(l.lat + 1.8015) < 0.03 AND ABS(l.lng - 116.1475) < 0.03)`;
+
     const clusterRes = await query<{
       code: string;
       name: string | null;
-      lat: number;
-      lng: number;
+      lat: number | null;
+      lng: number | null;
       total: number;
       marked: number;
       unmarked: number;
@@ -748,8 +750,8 @@ export async function listMapPoints(input: {
        SELECT
          LEFT(l.region_code, ${prefixLen}) AS code,
          COALESCE(r.name, LEFT(l.region_code, ${prefixLen})) AS name,
-         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY l.lat)::float8 AS lat,
-         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY l.lng)::float8 AS lng,
+         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY l.lat) FILTER (WHERE ${validCoordFilter})::float8 AS lat,
+         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY l.lng) FILTER (WHERE ${validCoordFilter})::float8 AS lng,
          COUNT(*)::int AS total,
          COUNT(*) FILTER (WHERE ml.location_id IS NOT NULL)::int AS marked,
          COUNT(*) FILTER (WHERE ml.location_id IS NULL)::int AS unmarked
@@ -758,9 +760,7 @@ export async function listMapPoints(input: {
        LEFT JOIN regions r
          ON r.code = LEFT(l.region_code, ${prefixLen}) AND r.level = ${clusterLevel}
        WHERE ${pointsWhereSql}
-         AND l.lat IS NOT NULL AND l.lng IS NOT NULL
-         AND l.lat BETWEEN -12 AND 7
-         AND l.lng BETWEEN 94 AND 142
+         AND l.region_code IS NOT NULL AND LENGTH(l.region_code) >= ${prefixLen}
        GROUP BY LEFT(l.region_code, ${prefixLen}), r.name
        HAVING COUNT(*) > 0
        ORDER BY COUNT(*) DESC`,
@@ -771,12 +771,23 @@ export async function listMapPoints(input: {
       .map((c) => {
         const canonical =
           clusterLevel === 1 ? PROVINCE_CENTROIDS[c.code] : undefined;
+        const provFallback = PROVINCE_CENTROIDS[c.code.slice(0, 2)];
+        const lat = canonical
+          ? canonical[0]
+          : c.lat !== null && Number.isFinite(c.lat)
+            ? c.lat
+            : provFallback?.[0] ?? NaN;
+        const lng = canonical
+          ? canonical[1]
+          : c.lng !== null && Number.isFinite(c.lng)
+            ? c.lng
+            : provFallback?.[1] ?? NaN;
         return {
           code: c.code,
           name: c.name || c.code,
           level: clusterLevel,
-          lat: canonical ? canonical[0] : c.lat,
-          lng: canonical ? canonical[1] : c.lng,
+          lat,
+          lng,
           total: c.total,
           marked: c.marked,
           unmarked: c.unmarked,

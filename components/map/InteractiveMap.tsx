@@ -431,12 +431,12 @@ export default function InteractiveMap({
               setKabCode("");
               setKecCode("");
               setDesaCode("");
-              setViewMode("points");
+              setViewMode("cluster");
             } else if (c.level === 2) {
               setKabCode(c.code);
               setKecCode("");
               setDesaCode("");
-              setViewMode("points");
+              setViewMode("cluster");
             } else if (c.level === 3) {
               setKecCode(c.code);
               setDesaCode("");
