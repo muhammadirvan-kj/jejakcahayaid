@@ -10,10 +10,12 @@ export const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
 export function DataTableSearch({
   value,
   onChange,
+  onSubmit,
   placeholder = "Cari data...",
 }: {
   value: string;
   onChange: (v: string) => void;
+  onSubmit?: () => void;
   placeholder?: string;
 }) {
   return (
@@ -23,6 +25,12 @@ export function DataTableSearch({
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && onSubmit) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
         placeholder={placeholder}
         className="h-10 w-full rounded-[10px] border border-[var(--border-color)] bg-[var(--input-bg)] pl-9 pr-3 text-sm text-[var(--text-main)] outline-none focus:border-emerald-500"
       />

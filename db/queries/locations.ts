@@ -995,33 +995,47 @@ export async function getLocationDetail(id: string) {
   ) {
     try {
       const endpoint = location.simas_card.startsWith("02.") ? "mushalla" : "masjid";
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
-      const simasRes = await fetch(
-        `https://simas.kemenag.go.id/api/simas/wilayah/profil/${endpoint}?q=${encodeURIComponent(location.name)}&perPage=10`,
-        { signal: controller.signal, cache: "no-store" }
-      );
-      clearTimeout(timer);
-      if (simasRes.ok) {
-        const json = (await simasRes.json()) as {
-          data?: Array<{ card?: string; image?: string | null }>;
-        };
-        const match = json.data?.find(
-          (item) => item.card === location.simas_card && item.image
-        );
-        if (match?.image) {
-          location.simas_image_url = match.image;
-          const ins = await query<{ id: string; url: string; caption: string | null }>(
-            `INSERT INTO location_photos (location_id, url, caption, sort_order)
-             VALUES ($1, $2, $3, 0)
-             RETURNING id::text AS id, url, caption`,
-            [id, match.image, "Foto utama (SIMAS Kemenag)"]
-          ).catch(() => null);
-          if (ins?.rows?.[0]) {
-            photos = [ins.rows[0]];
-            location.simas_image_url = null;
-          }
+      const fetchSimasMatch = async (qTerm: string, perPage: number) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2000);
+        try {
+          const res = await fetch(
+            `https://simas.kemenag.go.id/api/simas/wilayah/profil/${endpoint}?q=${encodeURIComponent(qTerm)}&perPage=${perPage}`,
+            { signal: controller.signal, cache: "no-store" }
+          );
+          if (!res.ok) return undefined;
+          const json = (await res.json()) as {
+            data?: Array<{ card?: string; image?: string | null }>;
+          };
+          return json.data?.find((item) => item.card === location.simas_card);
+        } finally {
+          clearTimeout(timer);
         }
+      };
+
+      // Utamakan pencarian dengan ID unik simas_card agar tidak kalah dengan nama masjid umum
+      let match = await fetchSimasMatch(location.simas_card, 5);
+      if (!match) {
+        match = await fetchSimasMatch(location.name, 20);
+      }
+
+      if (match?.image) {
+        location.simas_image_url = match.image;
+        const ins = await query<{ id: string; url: string; caption: string | null }>(
+          `INSERT INTO location_photos (location_id, url, caption, sort_order)
+           VALUES ($1, $2, $3, 0)
+           RETURNING id::text AS id, url, caption`,
+          [id, match.image, "Foto utama (SIMAS Kemenag)"]
+        ).catch(() => null);
+        if (ins?.rows?.[0]) {
+          photos = [ins.rows[0]];
+          location.simas_image_url = null;
+        }
+      } else if (match && !match.image) {
+        // Self-healing: data ditemukan di SIMAS tapi ternyata tidak punya foto
+        void query(`UPDATE locations SET has_photo = false WHERE id = $1`, [id]).catch(
+          () => {}
+        );
       }
     } catch {
       // Ignore SIMAS timeout/network errors

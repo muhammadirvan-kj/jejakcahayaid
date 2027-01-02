@@ -15,6 +15,7 @@ import {
   Pencil,
   PlusCircle,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Trash2,
   X,
@@ -77,6 +78,7 @@ export default function DirektoriTypePage() {
   const [loading, setLoading] = useState(true);
 
   // Core filters
+  const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [markedFilter, setMarkedFilter] = useState<"" | "marked" | "unmarked">("");
@@ -122,7 +124,9 @@ export default function DirektoriTypePage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
-    setQ(sp.get("q") ?? "");
+    const initialQ = sp.get("q") ?? "";
+    setSearchInput(initialQ);
+    setQ(initialQ);
     setStatusFilter(sp.get("status") ?? "");
     const hp = sp.get("has_photo");
     setPhotoFilter(hp === "true" || hp === "false" ? hp : "");
@@ -309,7 +313,13 @@ export default function DirektoriTypePage() {
     return () => clearTimeout(t);
   }, [load]);
 
+  const applySearch = () => {
+    setQ(searchInput.trim());
+    setPage(1);
+  };
+
   const resetAllFilters = () => {
+    setSearchInput("");
     setQ("");
     setStatusFilter("");
     setMarkedFilter("");
@@ -330,6 +340,7 @@ export default function DirektoriTypePage() {
         id: "q",
         label: `Cari: "${q.trim()}"`,
         onRemove: () => {
+          setSearchInput("");
           setQ("");
           setPage(1);
         },
@@ -663,13 +674,19 @@ export default function DirektoriTypePage() {
           <div className="space-y-3 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
             <div className="flex flex-wrap items-center gap-2.5">
               <DataTableSearch
-                value={q}
-                onChange={(v) => {
-                  setQ(v);
-                  setPage(1);
-                }}
-                placeholder={`Cari nama ${meta.label.toLowerCase()}...`}
+                value={searchInput}
+                onChange={setSearchInput}
+                onSubmit={applySearch}
+                placeholder={`Cari nama ${meta.label.toLowerCase()} (tekan Enter atau klik Cari)...`}
               />
+              <button
+                type="button"
+                onClick={applySearch}
+                className="inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+              >
+                <Search className="h-3.5 w-3.5" />
+                Cari
+              </button>
               <div className="inline-flex h-10 items-center rounded-[10px] border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-0.5 text-xs font-semibold">
                 {(
                   [
@@ -742,7 +759,7 @@ export default function DirektoriTypePage() {
                   </span>
                 )}
               </button>
-              {(activeChips.length > 0 || markedFilter || photoFilter) && (
+              {(activeChips.length > 0 || markedFilter || photoFilter || searchInput.trim()) && (
                 <button
                   type="button"
                   onClick={resetAllFilters}
