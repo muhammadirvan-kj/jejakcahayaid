@@ -463,6 +463,49 @@ export interface MapClusterItem {
   unmarked: number;
 }
 
+// Canonical geographic centroids for all 38 Indonesian provinces (Kemendagri 2-digit codes)
+// Prevents outlier coordinates in SIMAS from pulling province bubbles into the sea.
+const PROVINCE_CENTROIDS: Record<string, [number, number]> = {
+  "11": [4.6951, 96.7494],   // Aceh
+  "12": [2.1154, 99.5451],   // Sumatera Utara
+  "13": [-0.7399, 100.8000], // Sumatera Barat
+  "14": [0.2933, 101.7068],  // Riau
+  "15": [-1.6101, 103.6131], // Jambi
+  "16": [-3.3194, 103.9144], // Sumatera Selatan
+  "17": [-3.5778, 102.3464], // Bengkulu
+  "18": [-4.5586, 105.4068], // Lampung
+  "19": [-2.7411, 106.4406], // Kep. Bangka Belitung
+  "21": [0.9167, 104.4500],  // Kepulauan Riau
+  "31": [-6.2088, 106.8456], // DKI Jakarta
+  "32": [-6.9175, 107.6191], // Jawa Barat
+  "33": [-7.1510, 110.1403], // Jawa Tengah
+  "34": [-7.7956, 110.3695], // DI Yogyakarta
+  "35": [-7.5361, 112.2384], // Jawa Timur
+  "36": [-6.4058, 106.0640], // Banten
+  "51": [-8.4095, 115.1889], // Bali
+  "52": [-8.6529, 117.3616], // Nusa Tenggara Barat
+  "53": [-8.6574, 121.0794], // Nusa Tenggara Timur
+  "61": [-0.2788, 111.4753], // Kalimantan Barat
+  "62": [-1.6815, 113.3824], // Kalimantan Tengah
+  "63": [-3.0926, 115.2838], // Kalimantan Selatan
+  "64": [0.5387, 116.4194],  // Kalimantan Timur
+  "65": [3.0731, 116.0414],  // Kalimantan Utara
+  "71": [0.6247, 123.9750],  // Sulawesi Utara
+  "72": [-1.4300, 121.4456], // Sulawesi Tengah
+  "73": [-3.6688, 119.9741], // Sulawesi Selatan
+  "74": [-4.1449, 122.1746], // Sulawesi Tenggara
+  "75": [0.6999, 122.4467],  // Gorontalo
+  "76": [-2.8441, 119.2321], // Sulawesi Barat
+  "81": [-3.2385, 130.1453], // Maluku
+  "82": [1.5709, 127.8088],  // Maluku Utara
+  "91": [-4.2699, 138.0804], // Papua
+  "92": [-1.3361, 133.1747], // Papua Barat
+  "93": [-7.4900, 139.6300], // Papua Selatan
+  "94": [-3.6700, 136.5000], // Papua Tengah
+  "95": [-4.0800, 139.0800], // Papua Pegunungan
+  "96": [-0.8800, 131.2600], // Papua Barat Daya
+};
+
 const MAP_CLUSTER_CACHE = new Map<
   string,
   {
@@ -705,8 +748,8 @@ export async function listMapPoints(input: {
        SELECT
          LEFT(l.region_code, ${prefixLen}) AS code,
          COALESCE(r.name, LEFT(l.region_code, ${prefixLen})) AS name,
-         AVG(l.lat)::float8 AS lat,
-         AVG(l.lng)::float8 AS lng,
+         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY l.lat)::float8 AS lat,
+         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY l.lng)::float8 AS lng,
          COUNT(*)::int AS total,
          COUNT(*) FILTER (WHERE ml.location_id IS NOT NULL)::int AS marked,
          COUNT(*) FILTER (WHERE ml.location_id IS NULL)::int AS unmarked
@@ -725,17 +768,21 @@ export async function listMapPoints(input: {
     );
 
     const clusters: MapClusterItem[] = clusterRes.rows
-      .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng))
-      .map((c) => ({
-        code: c.code,
-        name: c.name || c.code,
-        level: clusterLevel,
-        lat: c.lat,
-        lng: c.lng,
-        total: c.total,
-        marked: c.marked,
-        unmarked: c.unmarked,
-      }));
+      .map((c) => {
+        const canonical =
+          clusterLevel === 1 ? PROVINCE_CENTROIDS[c.code] : undefined;
+        return {
+          code: c.code,
+          name: c.name || c.code,
+          level: clusterLevel,
+          lat: canonical ? canonical[0] : c.lat,
+          lng: canonical ? canonical[1] : c.lng,
+          total: c.total,
+          marked: c.marked,
+          unmarked: c.unmarked,
+        };
+      })
+      .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng));
 
     const result = {
       renderMode: "cluster" as const,

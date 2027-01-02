@@ -73,6 +73,22 @@ const LEVEL_LABELS: Record<string, string> = {
   level_4: "Level 4 — Unggul",
 };
 
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "");
+  const num = parseInt(clean, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function interpolateHexColor(fromHex: string, toHex: string, t: number): string {
+  const clamped = Math.max(0, Math.min(1, t));
+  const [r1, g1, b1] = hexToRgb(fromHex);
+  const [r2, g2, b2] = hexToRgb(toHex);
+  const r = Math.round(r1 + (r2 - r1) * clamped);
+  const g = Math.round(g1 + (g2 - g1) * clamped);
+  const b = Math.round(b1 + (b2 - b1) * clamped);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -304,8 +320,10 @@ export default function InteractiveMap({
         bounds.push([c.lat, c.lng]);
 
         const ratio = Math.sqrt(c.total / maxTotal);
-        const markedRatio = c.total > 0 ? Math.round((c.marked / c.total) * 100) : 0;
-        const bgColor = c.marked > 0 ? color : "#881337";
+        const markedFraction = c.total > 0 ? c.marked / c.total : 0;
+        const markedRatio = Math.round(markedFraction * 1000) / 10;
+        // Gradasi dinamis: 0% = slate gelap (#334155), makin tinggi % termarking makin pekat ke warna segmen (mis. ungu #7C3AED)
+        const bgColor = interpolateHexColor("#334155", color, markedFraction);
         const compactCount =
           c.total >= 1000
             ? `${(c.total / 1000).toFixed(c.total >= 10000 ? 0 : 1)}rb`
@@ -835,17 +853,32 @@ export default function InteractiveMap({
               ))}
             </div>
             <div className="flex items-center gap-3 text-[11px] font-medium">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-3 w-3 rounded-full border-2 border-white shadow-xs"
-                  style={{ backgroundColor: segColor }}
-                />
-                Sudah Termarking
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2 w-2 rounded-full bg-slate-600" />
-                Belum Termarking
-              </span>
+              {activeRenderMode === "cluster" ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>0%</span>
+                  <span
+                    className="inline-block h-2.5 w-16 rounded-full border border-white/60"
+                    style={{
+                      background: `linear-gradient(90deg, #334155 0%, ${segColor} 100%)`,
+                    }}
+                  />
+                  <span>100% Termarking</span>
+                </span>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-3 w-3 rounded-full border-2 border-white shadow-xs"
+                      style={{ backgroundColor: segColor }}
+                    />
+                    Sudah Termarking
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2 w-2 rounded-full bg-slate-600" />
+                    Belum Termarking
+                  </span>
+                </>
+              )}
             </div>
             {loading && <span className="text-emerald-500">Memuat...</span>}
           </div>
