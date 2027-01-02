@@ -462,29 +462,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {impersonator && authUser && (
-          <div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs text-amber-900 dark:text-amber-200 sm:px-6">
-            <div className="flex items-center gap-2">
-              <UserCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>
-                Mode Impersonate: sedang masuk sebagai{" "}
-                <strong>{authUser.name}</strong> ({formatRoleLabel(authUser.role)}
-                {authUser.region_name ? ` · ${authUser.region_name}` : ""}) — akun asli:{" "}
-                <strong>{impersonator.name}</strong>
-              </span>
+        <div className="sticky top-0 z-30">
+          {impersonator && authUser && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-700/40 bg-amber-600 px-4 py-2 text-xs text-white shadow-sm sm:px-6">
+              <div className="flex items-center gap-2">
+                <UserCheck className="h-4 w-4 shrink-0 text-amber-100" />
+                <span>
+                  Mode Impersonate: sedang masuk sebagai{" "}
+                  <strong className="font-bold text-white">{authUser.name}</strong> (
+                  {formatRoleLabel(authUser.role)}
+                  {authUser.region_name ? ` · ${authUser.region_name}` : ""}) — akun
+                  asli:{" "}
+                  <strong className="font-bold text-white">
+                    {impersonator.name}
+                  </strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={exitingImpersonate}
+                onClick={() => void handleExitImpersonate()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-amber-900 shadow-sm transition hover:bg-amber-50 disabled:opacity-60"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                {exitingImpersonate ? "Kembali..." : "Kembali ke Akun Asli"}
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={exitingImpersonate}
-              onClick={() => void handleExitImpersonate()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              {exitingImpersonate ? "Kembali..." : "Kembali ke Akun Asli"}
-            </button>
-          </div>
-        )}
-        <header className="sticky top-0 z-20 flex h-[68px] shrink-0 items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 sm:px-6">
+          )}
+          <header className="flex h-[68px] shrink-0 items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -537,6 +542,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </div>
         </header>
+        </div>
 
         <main className="flex-1 p-4 sm:p-6">
           {isBlockedRoute ? (

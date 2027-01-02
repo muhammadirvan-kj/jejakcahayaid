@@ -10,6 +10,12 @@ import {
   getFieldSliderBounds,
 } from "@/components/ui/RangeSlider";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
+import { IpmiChecklistForm } from "@/components/marking/IpmiChecklistForm";
+import {
+  IPMI_DIMENSION_KEYS,
+  IPMI_SYNC_FIELD_KEYS,
+  calculateIpmiFromChecklist,
+} from "@/lib/ipmi";
 
 const MapLocationPicker = dynamic(
   () => import("@/components/map/MapLocationPicker"),
@@ -70,6 +76,7 @@ export default function TambahLokasiPage() {
 
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [dynValues, setDynValues] = useState<Record<string, unknown>>({});
+  const [ipmiChecklist, setIpmiChecklist] = useState<Record<string, boolean>>({});
   const [autoVerify, setAutoVerify] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
@@ -110,7 +117,13 @@ export default function TambahLokasiPage() {
   }, [kabCode]);
 
   const activeFields = fields.filter(
-    (f) => f.is_active && f.applies_to.includes(type)
+    (f) =>
+      f.is_active &&
+      f.applies_to.includes(type) &&
+      f.key !== "skor_ipmi_total" &&
+      f.key !== "ipmi_checklist" &&
+      (type !== "mosque" ||
+        (!IPMI_DIMENSION_KEYS.has(f.key) && !IPMI_SYNC_FIELD_KEYS.has(f.key)))
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -121,6 +134,18 @@ export default function TambahLokasiPage() {
     if (!name.trim() || !kecCode) {
       setError("Nama lokasi dan minimal sampai level Kecamatan wajib dipilih.");
       return;
+    }
+
+    const finalDynamicValues: Record<string, unknown> = { ...dynValues };
+    if (type === "mosque") {
+      const hasAnyChecked = Object.values(ipmiChecklist).some(Boolean);
+      if (hasAnyChecked) {
+        const calc = calculateIpmiFromChecklist(ipmiChecklist);
+        finalDynamicValues.ipmi_checklist = ipmiChecklist;
+        finalDynamicValues.skor_ipmi_total = calc.totalScore;
+        Object.assign(finalDynamicValues, calc.dimensionScores);
+        Object.assign(finalDynamicValues, calc.syncedFacts);
+      }
     }
 
     setSubmitting(true);
@@ -138,7 +163,7 @@ export default function TambahLokasiPage() {
           lng: lng.trim(),
           description: description.trim(),
           auto_verify: autoVerify,
-          dynamic_values: dynValues,
+          dynamic_values: finalDynamicValues,
         }),
       });
       const json = await res.json();
@@ -154,6 +179,7 @@ export default function TambahLokasiPage() {
       setLng("");
       setDescription("");
       setDynValues({});
+      setIpmiChecklist({});
     } finally {
       setSubmitting(false);
     }
@@ -388,6 +414,32 @@ export default function TambahLokasiPage() {
                 );
               })}
             </div>
+          </div>
+        )}
+        {/* Penilaian IPMI Objektif (Checklist Indikator) khusus Masjid */}
+        {type === "mosque" && (
+          <div className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-5 space-y-4">
+            <div>
+              <h2 className="text-base font-bold">
+                Penilaian IPMI Objektif (Multi-Ceklis Indikator)
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                Centang indikator faktual yang dimiliki masjid. Skor 8 dimensi,
+                skor total IPMI, dan rekomendasi level dihitung otomatis.
+              </p>
+            </div>
+            <IpmiChecklistForm
+              checklist={ipmiChecklist}
+              onChange={setIpmiChecklist}
+              currentLevel={
+                typeof dynValues.level_masjid === "string"
+                  ? dynValues.level_masjid
+                  : undefined
+              }
+              onApplyRecommendedLevel={(lvl) =>
+                setDynValues((prev) => ({ ...prev, level_masjid: lvl }))
+              }
+            />
           </div>
         )}
       </div>
