@@ -82,8 +82,85 @@ const BASE_JOIN = `
   LEFT JOIN location_field_values ipmi ON ipmi.location_id = l.id AND ipmi.field_id = fd_ipmi.id
 `;
 
+const ANALYTICS_CACHE = new Map<
+  string,
+  { expiresAt: number; data: Awaited<ReturnType<typeof computeAnalyticsData>> }
+>();
+
 export async function getAnalyticsData(filter: AnalyticsFilter) {
+  const cacheKey = JSON.stringify([
+    filter.type || "all",
+    filter.prov || "",
+    filter.kab || "",
+    filter.kec || "",
+    filter.status || "",
+    filter.q?.trim() || "",
+    filter.level || "",
+    filter.ipmiMin ?? "",
+    filter.ipmiMax ?? "",
+  ]);
+
+  const cached = ANALYTICS_CACHE.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const data = await computeAnalyticsData(filter);
+  if (ANALYTICS_CACHE.size > 200) {
+    ANALYTICS_CACHE.clear();
+  }
+  ANALYTICS_CACHE.set(cacheKey, {
+    expiresAt: Date.now() + 60_000,
+    data,
+  });
+  return data;
+}
+
+async function computeAnalyticsData(filter: AnalyticsFilter) {
   const { whereSql, params, regionPrefix } = buildWhereClause(filter);
+  const needsRegionsJoin = Boolean(filter.q && filter.q.trim());
+  const needsLvlJoin = Boolean(filter.level);
+  const needsIpmiJoin =
+    (filter.ipmiMin !== undefined && Number.isFinite(filter.ipmiMin)) ||
+    (filter.ipmiMax !== undefined && Number.isFinite(filter.ipmiMax));
+
+  const lightFrom = `
+    FROM locations l
+    ${needsRegionsJoin ? "LEFT JOIN regions r ON r.code = l.region_code" : ""}
+    ${needsLvlJoin ? "LEFT JOIN lvl_cte lvl ON lvl.location_id = l.id" : ""}
+    ${needsIpmiJoin ? "LEFT JOIN ipmi_cte ipmi ON ipmi.location_id = l.id" : ""}
+  `;
+
+  const fieldCtes = `
+    lvl_cte AS (
+      SELECT lfv.location_id, lfv.value_text
+      FROM location_field_values lfv
+      JOIN field_definitions fd ON fd.id = lfv.field_id
+      WHERE fd.key = 'level_masjid'
+    ),
+    ipmi_cte AS (
+      SELECT lfv.location_id, lfv.value_number
+      FROM location_field_values lfv
+      JOIN field_definitions fd ON fd.id = lfv.field_id
+      WHERE fd.key = 'skor_ipmi_total'
+    )
+  `;
+
+  const gapCtes = `
+    ${fieldCtes},
+    gap_flags AS (
+      SELECT
+        lfv.location_id,
+        BOOL_OR(fd.key = 'memiliki_sk_dkm' AND lfv.value_boolean = true) AS has_sk,
+        BOOL_OR(fd.key = 'butuh_renovasi' AND lfv.value_boolean = true) AS butuh_ren,
+        BOOL_OR(fd.key = 'laporan_keuangan_rutin' AND lfv.value_boolean = true) AS has_keu,
+        BOOL_OR(fd.key = 'punya_unit_ekonomi' AND lfv.value_boolean = true) AS has_eko
+      FROM location_field_values lfv
+      JOIN field_definitions fd ON fd.id = lfv.field_id
+      WHERE fd.key IN ('memiliki_sk_dkm', 'butuh_renovasi', 'laporan_keuangan_rutin', 'punya_unit_ekonomi')
+      GROUP BY lfv.location_id
+    )
+  `;
 
   // Tentukan level drill-down sub-wilayah:
   // belum pilih prov -> level 1 (len 2)
@@ -109,12 +186,11 @@ export async function getAnalyticsData(filter: AnalyticsFilter) {
   const dimKeys = IPMI_DIMENSIONS.map((d) => d.key);
 
   const [
-    scorecardRes,
+    scorecardAndGapRes,
     sdmRes,
     segmentRes,
     levelRes,
     ipmiDimRes,
-    gapRes,
     subRegionRes,
   ] = await Promise.all([
     query<{
@@ -123,14 +199,31 @@ export async function getAnalyticsData(filter: AnalyticsFilter) {
       coord_ok_count: number;
       marked_ipmi_count: number;
       avg_ipmi: number | null;
+      belum_marking: number;
+      tanpa_koordinat: number;
+      belum_sk_dkm: number;
+      butuh_renovasi: number;
+      belum_laporan_keuangan: number;
+      belum_unit_ekonomi: number;
     }>(
-      `SELECT
+      `WITH ${gapCtes}
+       SELECT
          count(*)::int AS total_locations,
          count(*) FILTER (WHERE l.status = 'verified')::int AS verified_count,
          count(*) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS coord_ok_count,
          count(*) FILTER (WHERE ipmi.value_number IS NOT NULL)::int AS marked_ipmi_count,
-         ROUND(AVG(ipmi.value_number)::numeric, 1)::float8 AS avg_ipmi
-       ${BASE_JOIN}
+         ROUND(AVG(ipmi.value_number)::numeric, 1)::float8 AS avg_ipmi,
+         count(*) FILTER (WHERE lvl.value_text IS NULL AND ipmi.value_number IS NULL)::int AS belum_marking,
+         count(*) FILTER (WHERE l.lat IS NULL OR l.lng IS NULL)::int AS tanpa_koordinat,
+         count(*) FILTER (WHERE COALESCE(gf.has_sk, false) = false)::int AS belum_sk_dkm,
+         count(*) FILTER (WHERE COALESCE(gf.butuh_ren, false) = true)::int AS butuh_renovasi,
+         count(*) FILTER (WHERE COALESCE(gf.has_keu, false) = false)::int AS belum_laporan_keuangan,
+         count(*) FILTER (WHERE COALESCE(gf.has_eko, false) = false)::int AS belum_unit_ekonomi
+       FROM locations l
+       ${needsRegionsJoin ? "LEFT JOIN regions r ON r.code = l.region_code" : ""}
+       LEFT JOIN lvl_cte lvl ON lvl.location_id = l.id
+       LEFT JOIN ipmi_cte ipmi ON ipmi.location_id = l.id
+       LEFT JOIN gap_flags gf ON gf.location_id = l.id
        ${whereSql}`,
       params
     ),
@@ -139,63 +232,46 @@ export async function getAnalyticsData(filter: AnalyticsFilter) {
       sdmParams
     ),
     query<{ type: string; total: number }>(
-      `SELECT l.type, count(*)::int AS total
-       ${BASE_JOIN}
+      `${needsLvlJoin || needsIpmiJoin ? `WITH ${fieldCtes}` : ""}
+       SELECT l.type, count(*)::int AS total
+       ${lightFrom}
        ${whereSql}
        GROUP BY l.type
        ORDER BY total DESC`,
       params
     ),
     query<{ level_name: string; total: number }>(
-      `SELECT COALESCE(lvl.value_text, 'Belum Di-marking') AS level_name, count(*)::int AS total
-       ${BASE_JOIN}
+      `WITH ${fieldCtes}
+       SELECT COALESCE(lvl.value_text, 'Belum Di-marking') AS level_name, count(*)::int AS total
+       FROM locations l
+       ${needsRegionsJoin ? "LEFT JOIN regions r ON r.code = l.region_code" : ""}
+       LEFT JOIN lvl_cte lvl ON lvl.location_id = l.id
+       ${needsIpmiJoin ? "LEFT JOIN ipmi_cte ipmi ON ipmi.location_id = l.id" : ""}
        ${whereSql}
        GROUP BY COALESCE(lvl.value_text, 'Belum Di-marking')
        ORDER BY level_name ASC`,
       params
     ),
     query<{ key: string; avg_score: number | null; count_filled: number }>(
-      `SELECT
+      `WITH ${fieldCtes}
+       SELECT
          fd.key,
          ROUND(AVG(lfv.value_number)::numeric, 1)::float8 AS avg_score,
          count(lfv.value_number)::int AS count_filled
        FROM field_definitions fd
        LEFT JOIN location_field_values lfv ON lfv.field_id = fd.id
-         AND lfv.location_id IN (
-           SELECT l.id ${BASE_JOIN} ${whereSql}
-         )
+       ${
+         whereSql
+           ? `AND EXISTS (
+                SELECT 1
+                ${lightFrom}
+                ${whereSql} AND l.id = lfv.location_id
+              )`
+           : ""
+       }
        WHERE fd.key = ANY($${params.length + 1})
        GROUP BY fd.key`,
       [...params, dimKeys]
-    ),
-    query<{
-      total_mosque: number;
-      belum_marking: number;
-      tanpa_koordinat: number;
-      belum_sk_dkm: number;
-      butuh_renovasi: number;
-      belum_laporan_keuangan: number;
-      belum_unit_ekonomi: number;
-    }>(
-      `SELECT
-         count(*)::int AS total_mosque,
-         count(*) FILTER (WHERE lvl.value_text IS NULL AND ipmi.value_number IS NULL)::int AS belum_marking,
-         count(*) FILTER (WHERE l.lat IS NULL OR l.lng IS NULL)::int AS tanpa_koordinat,
-         count(*) FILTER (WHERE COALESCE(sk.value_boolean, false) = false)::int AS belum_sk_dkm,
-         count(*) FILTER (WHERE COALESCE(ren.value_boolean, false) = true)::int AS butuh_renovasi,
-         count(*) FILTER (WHERE COALESCE(keu.value_boolean, false) = false)::int AS belum_laporan_keuangan,
-         count(*) FILTER (WHERE COALESCE(eko.value_boolean, false) = false)::int AS belum_unit_ekonomi
-       ${BASE_JOIN}
-       LEFT JOIN field_definitions fd_sk ON fd_sk.key = 'memiliki_sk_dkm'
-       LEFT JOIN location_field_values sk ON sk.location_id = l.id AND sk.field_id = fd_sk.id
-       LEFT JOIN field_definitions fd_ren ON fd_ren.key = 'butuh_renovasi'
-       LEFT JOIN location_field_values ren ON ren.location_id = l.id AND ren.field_id = fd_ren.id
-       LEFT JOIN field_definitions fd_keu ON fd_keu.key = 'laporan_keuangan_rutin'
-       LEFT JOIN location_field_values keu ON keu.location_id = l.id AND keu.field_id = fd_keu.id
-       LEFT JOIN field_definitions fd_eko ON fd_eko.key = 'punya_unit_ekonomi'
-       LEFT JOIN location_field_values eko ON eko.location_id = l.id AND eko.field_id = fd_eko.id
-       ${whereSql}`,
-      params
     ),
     query<{
       code: string;
@@ -206,7 +282,8 @@ export async function getAnalyticsData(filter: AnalyticsFilter) {
       marked_count: number;
       avg_ipmi: number | null;
     }>(
-      `SELECT
+      `WITH ${fieldCtes}
+       SELECT
          ${subCodeExpr} AS code,
          COALESCE(sr.name, ${subCodeExpr}) AS name,
          count(*)::int AS total,
@@ -214,7 +291,10 @@ export async function getAnalyticsData(filter: AnalyticsFilter) {
          count(*) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS coord_ok_count,
          count(*) FILTER (WHERE lvl.value_text IS NOT NULL OR ipmi.value_number IS NOT NULL)::int AS marked_count,
          ROUND(AVG(ipmi.value_number)::numeric, 1)::float8 AS avg_ipmi
-       ${BASE_JOIN}
+       FROM locations l
+       ${needsRegionsJoin ? "LEFT JOIN regions r ON r.code = l.region_code" : ""}
+       LEFT JOIN lvl_cte lvl ON lvl.location_id = l.id
+       LEFT JOIN ipmi_cte ipmi ON ipmi.location_id = l.id
        LEFT JOIN regions sr ON sr.code = ${subCodeExpr} AND sr.level = ${subLevel}
        ${whereSql}
        GROUP BY ${subCodeExpr}, sr.name
@@ -224,12 +304,31 @@ export async function getAnalyticsData(filter: AnalyticsFilter) {
     ),
   ]);
 
-  const sc = scorecardRes.rows[0] ?? {
+  const sc = scorecardAndGapRes.rows[0] ?? {
     total_locations: 0,
     verified_count: 0,
     coord_ok_count: 0,
     marked_ipmi_count: 0,
     avg_ipmi: null,
+    belum_marking: 0,
+    tanpa_koordinat: 0,
+    belum_sk_dkm: 0,
+    butuh_renovasi: 0,
+    belum_laporan_keuangan: 0,
+    belum_unit_ekonomi: 0,
+  };
+  const gapRes = {
+    rows: [
+      {
+        total_mosque: sc.total_locations,
+        belum_marking: sc.belum_marking,
+        tanpa_koordinat: sc.tanpa_koordinat,
+        belum_sk_dkm: sc.belum_sk_dkm,
+        butuh_renovasi: sc.butuh_renovasi,
+        belum_laporan_keuangan: sc.belum_laporan_keuangan,
+        belum_unit_ekonomi: sc.belum_unit_ekonomi,
+      },
+    ],
   };
 
   const totalLoc = sc.total_locations || 0;
