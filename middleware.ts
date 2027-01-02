@@ -4,12 +4,13 @@ const STATIC_ASSET_RE = /\.(?:jpg|jpeg|png|gif|webp|svg|ico|woff|woff2)$/i;
 
 function buildCsp(nonce: string): string {
   return [
-    "default-src 'self'",
+    "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://simas.kemenag.go.id https://*.kemenag.go.id https://*.googleusercontent.com",
     "font-src 'self' data:",
     "connect-src 'self' https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com",
+    "manifest-src 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",
