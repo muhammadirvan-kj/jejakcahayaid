@@ -11,6 +11,7 @@ import {
   getFieldSliderBounds,
 } from "@/components/ui/RangeSlider";
 import { IpmiChecklistForm } from "@/components/marking/IpmiChecklistForm";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
   IPMI_DIMENSION_KEYS,
   IPMI_SYNC_FIELD_KEYS,
@@ -52,6 +53,7 @@ export function InlineMarkingEditor({
   locationType = "mosque",
 }: InlineMarkingEditorProps) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -128,6 +130,14 @@ export function InlineMarkingEditor({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const ok = await confirm({
+      title: "Konfirmasi Simpan Perubahan",
+      description: "Simpan seluruh perubahan atribut & penilaian IPMI lokasi ini?",
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving(true);
     setNotice(null);
     try {

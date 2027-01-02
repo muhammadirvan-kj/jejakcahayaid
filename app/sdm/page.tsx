@@ -193,6 +193,17 @@ export default function SdmWilayahPage() {
       return;
     }
 
+    const ok = await confirm({
+      title: editId ? "Konfirmasi Simpan Perubahan SDM" : "Konfirmasi Simpan Data SDM",
+      description: editId
+        ? `Simpan perubahan data SDM "${fullName}"?`
+        : `Simpan data SDM baru "${fullName}"?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
+
     setSaving(true);
     try {
       const url = editId ? `/api/sdm/${editId}` : "/api/sdm";

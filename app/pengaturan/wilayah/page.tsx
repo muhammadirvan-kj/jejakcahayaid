@@ -158,6 +158,16 @@ export default function MasterWilayahPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const ok = await confirm({
+      title: editingCode ? "Konfirmasi Simpan Perubahan Wilayah" : "Konfirmasi Tambah Wilayah",
+      description: editingCode
+        ? `Simpan perubahan master wilayah "${formName.trim()}" (${formCode.trim()})?`
+        : `Tambahkan master wilayah baru "${formName.trim()}" (${formCode.trim()})?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving(true);
     setFormError(null);
     try {

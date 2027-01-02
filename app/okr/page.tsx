@@ -313,6 +313,15 @@ export default function OkrPage() {
     const entries = Object.entries(draftTargets);
     if (entries.length === 0) return;
 
+    const ok = await confirm({
+      title: "Konfirmasi Simpan Alokasi Target",
+      description: `Simpan ${entries.length} alokasi target OKR wilayah sekarang?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
+
     setSavingTargets(true);
     setTargetNotice(null);
     try {
@@ -395,6 +404,16 @@ export default function OkrPage() {
 
   const handleSubmitKr = async (e: React.FormEvent) => {
     e.preventDefault();
+    const ok = await confirm({
+      title: editKrId ? "Konfirmasi Simpan Perubahan KR" : "Konfirmasi Tambah Key Result",
+      description: editKrId
+        ? `Simpan perubahan Key Result "${krTitle}"?`
+        : `Tambahkan Key Result baru "${krTitle}"?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       const url = editKrId ? `/api/okr/${editKrId}` : "/api/okr";

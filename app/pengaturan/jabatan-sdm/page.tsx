@@ -62,6 +62,17 @@ export default function JabatanSdmPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
+    const ok = await confirm({
+      title: editId ? "Konfirmasi Simpan Perubahan Jabatan" : "Konfirmasi Tambah Jabatan SDM",
+      description: editId
+        ? `Simpan perubahan jabatan "${name}"?`
+        : `Tambahkan jabatan SDM baru "${name}"?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
+
     setSaving(true);
     try {
       const url = editId ? `/api/sdm/positions/${editId}` : "/api/sdm/positions";
@@ -88,6 +99,14 @@ export default function JabatanSdmPage() {
   };
 
   const toggleActive = async (p: PositionRow) => {
+    const ok = await confirm({
+      title: p.is_active ? "Nonaktifkan Jabatan" : "Aktifkan Jabatan",
+      description: `Apakah Anda yakin ingin ${p.is_active ? "menonaktifkan" : "mengaktifkan"} jabatan "${p.name}"?`,
+      confirmLabel: "Ya, Lanjutkan",
+      cancelLabel: "Tidak",
+      variant: p.is_active ? "danger" : "default",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/sdm/positions/${p.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

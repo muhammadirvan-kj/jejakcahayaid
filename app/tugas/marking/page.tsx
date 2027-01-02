@@ -19,6 +19,7 @@ import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import MarkingMapWrapper from "@/components/marking/MarkingMapWrapper";
 import type { MarkingItem } from "@/components/marking/MarkingMap";
 import { IpmiChecklistForm } from "@/components/marking/IpmiChecklistForm";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import { hydrateChecklistFromValues } from "@/lib/ipmi";
 
 interface Summary {
@@ -47,6 +48,7 @@ const LEVELS = [
 ];
 
 export default function TugasMarkingPage() {
+  const confirm = useConfirm();
   const [tab, setTab] = useState<"table" | "map" | "leaderboard">("table");
   const [rows, setRows] = useState<MarkingItem[]>([]);
   const [mapItems, setMapItems] = useState<MarkingItem[]>([]);
@@ -137,6 +139,14 @@ export default function TugasMarkingPage() {
   const handleSaveMarking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected) return;
+    const ok = await confirm({
+      title: "Konfirmasi Simpan Marking & IPMI",
+      description: `Simpan perubahan levelisasi & indikator IPMI untuk "${selected.name}"?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/marking/${selected.id}`, {

@@ -10,6 +10,7 @@ import {
   getFieldSliderBounds,
 } from "@/components/ui/RangeSlider";
 import { MultiCheckSelect } from "@/components/ui/MultiCheckSelect";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 import { IpmiChecklistForm } from "@/components/marking/IpmiChecklistForm";
 import {
   IPMI_DIMENSION_KEYS,
@@ -59,6 +60,7 @@ interface FieldDef {
 }
 
 export default function TambahLokasiPage() {
+  const confirm = useConfirm();
   const [type, setType] = useState<LocationType>("mosque");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -135,6 +137,15 @@ export default function TambahLokasiPage() {
       setError("Nama lokasi dan minimal sampai level Kecamatan wajib dipilih.");
       return;
     }
+
+    const ok = await confirm({
+      title: "Konfirmasi Simpan Lokasi Baru",
+      description: `Simpan data ${ENTITY_CONFIG[type].label} "${name.trim()}" sekarang?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
 
     const finalDynamicValues: Record<string, unknown> = { ...dynValues };
     if (type === "mosque") {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CheckCircle2, MapPin, Save, X } from "lucide-react";
 import { validateCoordinate } from "@/lib/geo";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 
 const MapLocationPicker = dynamic(
   () => import("@/components/map/MapLocationPicker"),
@@ -34,6 +35,7 @@ export function InlineCoordEditor({
   initialAddress,
 }: InlineCoordEditorProps) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   const [lat, setLat] = useState<string>(
     initialLat !== null ? String(initialLat) : ""
@@ -66,6 +68,15 @@ export function InlineCoordEditor({
       });
       return;
     }
+
+    const ok = await confirm({
+      title: "Konfirmasi Simpan Koordinat",
+      description: `Perbarui titik koordinat lokasi ke (${numLat.toFixed(5)}, ${numLng.toFixed(5)})?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
 
     setSaving(true);
     setNotice(null);

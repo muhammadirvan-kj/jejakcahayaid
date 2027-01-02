@@ -476,6 +476,14 @@ export default function DirektoriTypePage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editRow) return;
+    const ok = await confirm({
+      title: "Konfirmasi Simpan Perubahan",
+      description: `Simpan perubahan data lokasi "${editName.trim() || editRow.name}"?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/locations/${editRow.id}`, {

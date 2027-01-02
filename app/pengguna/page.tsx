@@ -178,6 +178,17 @@ export default function PenggunaPage() {
       resolvedRegionCode = kabCode;
     }
 
+    const ok = await confirm({
+      title: editId ? "Konfirmasi Simpan Perubahan Akun" : "Konfirmasi Tambah Akun Baru",
+      description: editId
+        ? `Simpan perubahan akun "${name}" (${email})?`
+        : `Tambahkan akun baru "${name}" (${email})?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
+
     setSaving(true);
     try {
       const url = editId ? `/api/users/${editId}` : "/api/users";
@@ -205,6 +216,14 @@ export default function PenggunaPage() {
   };
 
   const toggleActive = async (u: UserRow) => {
+    const ok = await confirm({
+      title: u.is_active ? "Nonaktifkan Akun" : "Aktifkan Akun",
+      description: `Apakah Anda yakin ingin ${u.is_active ? "menonaktifkan" : "mengaktifkan"} akun "${u.name}" (${u.email})?`,
+      confirmLabel: "Ya, Lanjutkan",
+      cancelLabel: "Tidak",
+      variant: u.is_active ? "danger" : "default",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/users/${u.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

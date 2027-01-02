@@ -94,6 +94,14 @@ export default function PengaturanMcpPage() {
       toast.error("Nama partner wajib diisi.");
       return;
     }
+    const ok = await confirm({
+      title: "Konfirmasi Buat Partner MCP",
+      description: `Buat API key MCP baru untuk partner "${partnerName.trim()}"?`,
+      confirmLabel: "Ya, Buat",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       const res = await fetch("/api/mcp/keys", {
@@ -127,6 +135,14 @@ export default function PengaturanMcpPage() {
   };
 
   const handleToggle = async (row: McpKeyRow) => {
+    const ok = await confirm({
+      title: row.is_active ? "Nonaktifkan Akses Partner" : "Aktifkan Akses Partner",
+      description: `Apakah Anda yakin ingin ${row.is_active ? "menonaktifkan" : "mengaktifkan"} akses MCP untuk "${row.partner_name}"?`,
+      confirmLabel: "Ya, Lanjutkan",
+      cancelLabel: "Tidak",
+      variant: row.is_active ? "danger" : "default",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/mcp/keys/${row.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

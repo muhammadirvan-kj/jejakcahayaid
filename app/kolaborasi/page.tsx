@@ -263,6 +263,17 @@ export default function KolaborasiPage() {
       regionCode = formKab;
     }
 
+    const ok = await confirm({
+      title: editing ? "Konfirmasi Simpan Perubahan" : "Konfirmasi Simpan Data Kolaborasi",
+      description: editing
+        ? `Simpan perubahan data kolaborasi "${formInstitution.trim()}"?`
+        : `Simpan data kolaborasi baru "${formInstitution.trim()}"?`,
+      confirmLabel: "Ya, Simpan",
+      cancelLabel: "Tidak",
+      variant: "default",
+    });
+    if (!ok) return;
+
     setSaving(true);
     try {
       const payload = {

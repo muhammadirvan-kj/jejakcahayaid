@@ -150,6 +150,14 @@ export default function FieldDinamisPage() {
   };
 
   const toggleActive = async (f: FieldRow) => {
+    const ok = await confirm({
+      title: f.is_active ? "Nonaktifkan Field Dinamis" : "Aktifkan Field Dinamis",
+      description: `Apakah Anda yakin ingin ${f.is_active ? "menonaktifkan" : "mengaktifkan"} field "${f.label}"?`,
+      confirmLabel: "Ya, Lanjutkan",
+      cancelLabel: "Tidak",
+      variant: f.is_active ? "danger" : "default",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/fields/${f.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -182,6 +190,17 @@ export default function FieldDinamisPage() {
     setErr("");
     setSaving(true);
     try {
+      const ok = await confirm({
+        title: editId ? "Konfirmasi Simpan Perubahan Field" : "Konfirmasi Tambah Field Dinamis",
+        description: editId
+          ? `Simpan perubahan field "${label}"?`
+          : `Tambahkan field dinamis baru "${label}"?`,
+        confirmLabel: "Ya, Simpan",
+        cancelLabel: "Tidak",
+        variant: "default",
+      });
+      if (!ok) return;
+
       const url = editId ? `/api/fields/${editId}` : "/api/fields";
       const method = editId ? "PATCH" : "POST";
       const needsOptions =

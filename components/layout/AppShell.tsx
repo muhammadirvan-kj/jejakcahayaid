@@ -38,6 +38,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 
 const SUPERADMIN_ONLY_PATHS = [
   "/pengaturan/field-dinamis",
@@ -276,6 +277,7 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const confirm = useConfirm();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">("light");
@@ -318,6 +320,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogout = async () => {
+    const ok = await confirm({
+      title: "Konfirmasi Keluar (Logout)",
+      description: "Apakah Anda yakin ingin keluar dari sesi akun ini?",
+      confirmLabel: "Ya, Keluar",
+      cancelLabel: "Tidak",
+      variant: "danger",
+    });
+    if (!ok) return;
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     router.replace("/login");
     router.refresh();

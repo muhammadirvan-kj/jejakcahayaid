@@ -22,6 +22,7 @@ import {
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { useConfirm } from "@/components/ui/ConfirmModal";
 
 interface QueueRow {
   id: string;
@@ -36,6 +37,7 @@ interface QueueRow {
 }
 
 export default function AntrianVerifikasiPage() {
+  const confirm = useConfirm();
   const [rows, setRows] = useState<QueueRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -83,6 +85,20 @@ export default function AntrianVerifikasiPage() {
     id: string,
     status: "verified" | "needs_revision" | "rejected"
   ) => {
+    const statusLabel =
+      status === "verified"
+        ? "menyetujui (Verifikasi)"
+        : status === "needs_revision"
+          ? "menandai Perlu Revisi"
+          : "menolak";
+    const ok = await confirm({
+      title: "Konfirmasi Status Verifikasi",
+      description: `Apakah Anda yakin ingin ${statusLabel} lokasi ini?`,
+      confirmLabel: "Ya, Lanjutkan",
+      cancelLabel: "Tidak",
+      variant: status === "rejected" ? "danger" : "default",
+    });
+    if (!ok) return;
     setBusyId(id);
     setNotice(null);
     try {
@@ -123,6 +139,20 @@ export default function AntrianVerifikasiPage() {
     status: "verified" | "needs_revision" | "rejected"
   ) => {
     if (selectedIds.length === 0) return;
+    const statusLabel =
+      status === "verified"
+        ? "menyetujui (Verifikasi)"
+        : status === "needs_revision"
+          ? "menandai Perlu Revisi"
+          : "menolak";
+    const ok = await confirm({
+      title: "Konfirmasi Verifikasi Massal",
+      description: `Apakah Anda yakin ingin ${statusLabel} ${selectedIds.length} lokasi terpilih sekaligus?`,
+      confirmLabel: "Ya, Proses",
+      cancelLabel: "Tidak",
+      variant: status === "rejected" ? "danger" : "default",
+    });
+    if (!ok) return;
     setBulkBusy(true);
     setNotice(null);
     try {
