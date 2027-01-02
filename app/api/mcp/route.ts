@@ -13,8 +13,20 @@ export const dynamic = "force-dynamic";
 const PROTOCOL_VERSION = "2025-03-26";
 const SERVER_INFO = {
   name: "jejakcahaya-mcp",
-  version: "1.0.0",
+  version: "1.1.0",
 };
+
+const MARKED_SQL_EXPR = `EXISTS (
+  SELECT 1 FROM location_field_values lfv_m
+  JOIN field_definitions fd_m ON fd_m.id = lfv_m.field_id
+  WHERE lfv_m.location_id = l.id
+    AND (
+      (l.type = 'mosque' AND fd_m.key IN ('level_masjid', 'skor_ipmi_total', 'ipmi_checklist')
+        AND (lfv_m.value_text IS NOT NULL OR lfv_m.value_number IS NOT NULL OR lfv_m.value_json IS NOT NULL))
+      OR (l.type <> 'mosque'
+        AND (lfv_m.value_text IS NOT NULL OR lfv_m.value_number IS NOT NULL OR lfv_m.value_boolean IS NOT NULL OR lfv_m.value_json IS NOT NULL OR lfv_m.value_date IS NOT NULL))
+    )
+)`;
 
 interface McpToolDef {
   name: string;
@@ -27,15 +39,15 @@ const MCP_TOOLS: McpToolDef[] = [
   {
     name: "list_regions",
     description:
-      "Daftar kode wilayah Kemendagri (level 1 = Provinsi, level 2 = Kab/Kota, level 3 = Kecamatan). Gunakan untuk mendapatkan region_code sebelum memfilter lokasi atau statistik.",
+      "Daftar kode wilayah Kemendagri (level 1 = Provinsi, level 2 = Kab/Kota, level 3 = Kecamatan, level 4 = Desa/Kelurahan). Gunakan untuk mendapatkan region_code sebelum memfilter lokasi atau statistik.",
     requiredScope: "locations:read",
     inputSchema: {
       type: "object",
       properties: {
         level: {
           type: "integer",
-          enum: [1, 2, 3],
-          description: "Level wilayah: 1 (Provinsi), 2 (Kab/Kota), 3 (Kecamatan).",
+          enum: [1, 2, 3, 4],
+          description: "Level wilayah: 1 (Provinsi), 2 (Kab/Kota), 3 (Kecamatan), 4 (Desa/Kelurahan).",
         },
         parent_code: {
           type: "string",
@@ -99,6 +111,12 @@ const MCP_TOOLS: McpToolDef[] = [
           type: "string",
           enum: ["all", "marked", "unmarked"],
           default: "all",
+        },
+        has_contact: {
+          type: "string",
+          enum: ["all", "yes", "no"],
+          default: "all",
+          description: "Filter ketersediaan kontak (phone / nama_kontak_dkm / nomor_kontak_dkm).",
         },
         limit: {
           type: "integer",
@@ -245,11 +263,7 @@ async function executeMcpTool(
       `SELECT
          COUNT(*)::int AS total,
          COUNT(*) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS with_coordinates,
-         COUNT(*) FILTER (
-           WHERE EXISTS (
-             SELECT 1 FROM location_field_values lfv WHERE lfv.location_id = l.id
-           )
-         )::int AS marked
+         COUNT(*) FILTER (WHERE ${MARKED_SQL_EXPR})::int AS marked
        FROM locations l
        ${whereSql}`,
       params
@@ -267,6 +281,7 @@ async function executeMcpTool(
     const type = typeof args.type === "string" ? args.type : "mosque";
     const q = typeof args.q === "string" ? args.q.trim() : "";
     const marked = typeof args.marked === "string" ? args.marked : "all";
+    const hasContact = typeof args.has_contact === "string" ? args.has_contact : "all";
     const region = resolveEffectiveRegion(
       partner,
       typeof args.region_code === "string" ? args.region_code : undefined
@@ -285,19 +300,34 @@ async function executeMcpTool(
       conds.push(`(l.name ILIKE $${params.length} OR l.address ILIKE $${params.length})`);
     }
     if (marked === "marked") {
-      conds.push(`EXISTS (SELECT 1 FROM location_field_values lfv WHERE lfv.location_id = l.id)`);
+      conds.push(MARKED_SQL_EXPR);
     } else if (marked === "unmarked") {
-      conds.push(`NOT EXISTS (SELECT 1 FROM location_field_values lfv WHERE lfv.location_id = l.id)`);
+      conds.push(`NOT (${MARKED_SQL_EXPR})`);
+    }
+    const contactExpr = `(
+      (l.phone IS NOT NULL AND BTRIM(l.phone) <> '')
+      OR EXISTS (
+        SELECT 1 FROM location_field_values lfv_c
+        JOIN field_definitions fd_c ON fd_c.id = lfv_c.field_id
+        WHERE lfv_c.location_id = l.id
+          AND fd_c.key IN ('nama_kontak_dkm', 'nomor_kontak_dkm')
+          AND lfv_c.value_text IS NOT NULL AND BTRIM(lfv_c.value_text) <> ''
+      )
+    )`;
+    if (hasContact === "yes") {
+      conds.push(contactExpr);
+    } else if (hasContact === "no") {
+      conds.push(`NOT ${contactExpr}`);
     }
 
     const whereSql = conds.join(" AND ");
     const [countRes, rowsRes] = await Promise.all([
       query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM locations l WHERE ${whereSql}`, params),
       query(
-        `SELECT l.id::text AS id, l.name, l.type, l.status, l.address,
+        `SELECT l.id::text AS id, l.name, l.type, l.address,
                 l.region_code, rp.name AS prov_name, rk.name AS kab_name, rc.name AS kec_name,
                 l.lat::float8 AS lat, l.lng::float8 AS lng,
-                EXISTS (SELECT 1 FROM location_field_values lfv WHERE lfv.location_id = l.id) AS is_marked
+                (${MARKED_SQL_EXPR}) AS is_marked
          FROM locations l
          LEFT JOIN regions rp ON rp.code = LEFT(l.region_code, 2) AND rp.level = 1
          LEFT JOIN regions rk ON rk.code = LEFT(l.region_code, 5) AND rk.level = 2
