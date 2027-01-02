@@ -34,11 +34,12 @@ import {
   Handshake,
   KeyRound,
   LogOut,
+  UserCheck,
+  Undo2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const SUPERADMIN_ONLY_PATHS = [
-  "/pengguna",
   "/pengaturan/field-dinamis",
   "/pengaturan/jabatan-sdm",
   "/pengaturan/wilayah",
@@ -46,8 +47,14 @@ const SUPERADMIN_ONLY_PATHS = [
   "/pengaturan/mcp",
 ];
 
+const USER_MANAGE_PATHS = ["/pengguna"];
+
 function isNationalAdminRole(role?: string | null): boolean {
   return role === "superadmin" || role === "admin_nasional";
+}
+
+function canManageUsersRole(role?: string | null): boolean {
+  return isNationalAdminRole(role) || role === "admin_provinsi";
 }
 
 function formatRoleLabel(role?: string | null): string {
@@ -76,6 +83,7 @@ const NAV_GROUPS: Array<{
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     superAdminOnly?: boolean;
+    provAndAbove?: boolean;
   }>;
 }> = [
   {
@@ -132,7 +140,7 @@ const NAV_GROUPS: Array<{
       { href: "/pengaturan/wilayah", label: "Master Wilayah", icon: Map, superAdminOnly: true },
       { href: "/pengaturan/sistem", label: "Konfigurasi Sistem", icon: Settings, superAdminOnly: true },
       { href: "/pengaturan/mcp", label: "Akses MCP Partner", icon: KeyRound, superAdminOnly: true },
-      { href: "/pengguna", label: "Akun Workspace", icon: Users, superAdminOnly: true },
+      { href: "/pengguna", label: "Akun Workspace", icon: Users, provAndAbove: true },
       { href: "/profil", label: "Profil Saya", icon: UserCircle },
     ],
   },
@@ -278,6 +286,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     region_code: string | null;
     region_name?: string | null;
   } | null>(null);
+  const [impersonator, setImpersonator] = useState<{
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+  } | null>(null);
+  const [exitingImpersonate, setExitingImpersonate] = useState(false);
 
   useEffect(() => {
     if (pathname === "/login") return;
@@ -285,9 +300,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (j?.user) setAuthUser(j.user);
+        setImpersonator(j?.impersonator ?? null);
       })
       .catch(() => {});
   }, [pathname]);
+
+  const handleExitImpersonate = async () => {
+    setExitingImpersonate(true);
+    try {
+      const res = await fetch("/api/auth/impersonate", { method: "DELETE" });
+      if (res.ok) {
+        window.location.href = "/pengguna";
+      }
+    } finally {
+      setExitingImpersonate(false);
+    }
+  };
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -307,14 +335,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const pageMeta = resolvePageMeta(pathname);
   const canAccessSuperAdmin = isNationalAdminRole(authUser?.role);
+  const canAccessUserManage = canManageUsersRole(authUser?.role);
   const isSuperAdminRoute = SUPERADMIN_ONLY_PATHS.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`)
   );
-  const isBlockedRoute = Boolean(authUser) && isSuperAdminRoute && !canAccessSuperAdmin;
+  const isUserManageRoute = USER_MANAGE_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+  const isBlockedRoute =
+    Boolean(authUser) &&
+    ((isSuperAdminRoute && !canAccessSuperAdmin) ||
+      (isUserManageRoute && !canAccessUserManage));
 
   const visibleNavGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.superAdminOnly || canAccessSuperAdmin),
+    items: group.items.filter((item) => {
+      if (item.superAdminOnly) return canAccessSuperAdmin;
+      if (item.provAndAbove) return canAccessUserManage;
+      return true;
+    }),
   })).filter((group) => group.items.length > 0);
 
   return (
@@ -423,6 +462,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {impersonator && authUser && (
+          <div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs text-amber-900 dark:text-amber-200 sm:px-6">
+            <div className="flex items-center gap-2">
+              <UserCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                Mode Impersonate: sedang masuk sebagai{" "}
+                <strong>{authUser.name}</strong> ({formatRoleLabel(authUser.role)}
+                {authUser.region_name ? ` · ${authUser.region_name}` : ""}) — akun asli:{" "}
+                <strong>{impersonator.name}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={exitingImpersonate}
+              onClick={() => void handleExitImpersonate()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              {exitingImpersonate ? "Kembali..." : "Kembali ke Akun Asli"}
+            </button>
+          </div>
+        )}
         <header className="sticky top-0 z-20 flex h-[68px] shrink-0 items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { LogIn, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/ConfirmModal";
 import {
@@ -9,6 +9,7 @@ import {
   DataTableSearch,
 } from "@/components/ui/DataTableControls";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { useRegionScope } from "@/lib/useRegionScope";
 
 interface UserRow {
   id: string;
@@ -40,6 +41,10 @@ const ROLES = [
 
 export default function PenggunaPage() {
   const confirm = useConfirm();
+  const scope = useRegionScope();
+  const isProvAdmin = scope.isProvAdmin;
+  const isNationalAdmin = scope.isNational;
+  const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
   const [rows, setRows] = useState<UserRow[]>([]);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -69,6 +74,17 @@ export default function PenggunaPage() {
       .then((j) => setProvs(j.data ?? []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (isProvAdmin && scope.provCode) {
+      setRole("admin_kabkota");
+      setProvCode(scope.provCode);
+      fetch(`/api/regions?parent=${encodeURIComponent(scope.provCode)}`)
+        .then((r) => r.json())
+        .then((j) => setKabs(j.data ?? []))
+        .catch(() => {});
+    }
+  }, [isProvAdmin, scope.provCode]);
 
   const loadKabs = useCallback((parentProv: string) => {
     if (!parentProv) {
@@ -112,9 +128,9 @@ export default function PenggunaPage() {
     setName("");
     setEmail("");
     setRole("admin_kabkota");
-    setProvCode("");
+    setProvCode(isProvAdmin && scope.provCode ? scope.provCode : "");
     setKabCode("");
-    setKabs([]);
+    if (!isProvAdmin) setKabs([]);
     setErr("");
     setShowForm(false);
   };
@@ -197,6 +213,46 @@ export default function PenggunaPage() {
     if (res.ok) await load();
   };
 
+  const handleImpersonate = async (u: UserRow) => {
+    const ok = await confirm({
+      title: "Masuk sebagai Akun Ini (Impersonate)",
+      description: `Anda akan masuk sementara sebagai "${u.name}" (${u.email}). Anda bisa kembali ke akun asli kapan saja lewat tombol di banner atas.`,
+      confirmLabel: "Masuk sebagai Akun Ini",
+    });
+    if (!ok) return;
+    setImpersonatingId(u.id);
+    try {
+      const res = await fetch("/api/auth/impersonate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: u.id }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error?.message || json.error || "Gagal impersonate akun.");
+        return;
+      }
+      toast.success(`Berhasil masuk sebagai ${u.name}.`);
+      window.location.href = "/";
+    } finally {
+      setImpersonatingId(null);
+    }
+  };
+
+  const canImpersonateRow = (u: UserRow) => {
+    if (!u.is_active) return false;
+    if (isNationalAdmin) {
+      return u.role === "admin_provinsi" || u.role === "admin_kabkota";
+    }
+    if (isProvAdmin && scope.provCode) {
+      return (
+        u.role === "admin_kabkota" &&
+        Boolean(u.region_code?.startsWith(`${scope.provCode}.`))
+      );
+    }
+    return false;
+  };
+
   const handleDelete = async (u: UserRow) => {
     const ok = await confirm({
       title: "Hapus Pengguna",
@@ -250,16 +306,18 @@ export default function PenggunaPage() {
           }}
           placeholder="Cari nama, email, atau wilayah..."
         />
-        <SearchableSelect
-          value={roleFilter}
-          onChange={(v) => {
-            setRoleFilter(v);
-            setPage(1);
-          }}
-          options={[{ value: "", label: "Semua Role" }, ...ROLES]}
-          placeholder="Semua Role"
-          className="w-44"
-        />
+        {!isProvAdmin && (
+          <SearchableSelect
+            value={roleFilter}
+            onChange={(v) => {
+              setRoleFilter(v);
+              setPage(1);
+            }}
+            options={[{ value: "", label: "Semua Role" }, ...ROLES]}
+            placeholder="Semua Role"
+            className="w-44"
+          />
+        )}
         <SearchableSelect
           value={activeFilter}
           onChange={(v) => {
@@ -333,6 +391,7 @@ export default function PenggunaPage() {
               </label>
               <SearchableSelect
                 value={role}
+                disabled={isProvAdmin}
                 onChange={(nextRole) => {
                   setRole(nextRole);
                   if (nextRole === "superadmin") {
@@ -343,7 +402,11 @@ export default function PenggunaPage() {
                     setKabCode("");
                   }
                 }}
-                options={ROLES}
+                options={
+                  isProvAdmin
+                    ? [{ value: "admin_kabkota", label: "Admin Kab/Kota" }]
+                    : ROLES
+                }
                 placeholder="Pilih Role"
               />
             </div>
@@ -354,6 +417,7 @@ export default function PenggunaPage() {
                 </label>
                 <SearchableSelect
                   value={provCode}
+                  disabled={isProvAdmin}
                   onChange={(p) => {
                     setProvCode(p);
                     setKabCode("");
@@ -483,6 +547,20 @@ export default function PenggunaPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1.5">
+                        {canImpersonateRow(u) && (
+                          <button
+                            type="button"
+                            disabled={impersonatingId === u.id}
+                            onClick={() => void handleImpersonate(u)}
+                            title="Masuk sebagai akun ini (Impersonate)"
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                          >
+                            <LogIn className="h-3.5 w-3.5" />
+                            <span>
+                              {impersonatingId === u.id ? "..." : "Impersonate"}
+                            </span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEdit(u)}

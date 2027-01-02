@@ -23,6 +23,10 @@ export interface SessionUser {
 
 export const SESSION_COOKIE_NAME =
   process.env.NODE_ENV === "production" ? "__Host-jc_session" : "jc_session";
+export const IMPERSONATOR_COOKIE_NAME =
+  process.env.NODE_ENV === "production"
+    ? "__Host-jc_impersonator"
+    : "jc_impersonator";
 export const SESSION_MAX_AGE_SEC = 8 * 60 * 60; // 8 jam
 
 export function hashSessionToken(token: string): string {

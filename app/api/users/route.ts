@@ -39,7 +39,13 @@ const createUserSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const user = await getCurrentUser();
-    assertSuperAdmin(user);
+    const isNational =
+      user.role === "superadmin" || user.role === "admin_nasional";
+    const isProv = user.role === "admin_provinsi";
+    if (!isNational && !isProv) {
+      assertSuperAdmin(user);
+    }
+
     const sp = req.nextUrl.searchParams;
     const parsed = listUsersQuerySchema.parse({
       q: sp.get("q") ?? undefined,
@@ -49,7 +55,11 @@ export async function GET(req: NextRequest) {
       offset: sp.get("offset") ?? undefined,
     });
 
-    const { data, total, counts } = await listUsers(parsed);
+    const { data, total, counts } = await listUsers({
+      ...parsed,
+      role: isProv ? "admin_kabkota" : parsed.role,
+      regionPrefix: isProv && user.region_code ? `${user.region_code}.` : undefined,
+    });
     return NextResponse.json({
       data,
       total,
@@ -66,11 +76,31 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
-    assertSuperAdmin(user);
+    const isNational =
+      user.role === "superadmin" || user.role === "admin_nasional";
+    const isProv = user.role === "admin_provinsi";
+    if (!isNational && !isProv) {
+      assertSuperAdmin(user);
+    }
+
     const body = await req.json();
     const parsed = createUserSchema.parse(body);
 
-    if (parsed.role === "superadmin" && user.role !== "superadmin") {
+    if (isProv) {
+      if (parsed.role !== "admin_kabkota") {
+        throw new ForbiddenError(
+          "Admin Provinsi hanya dapat membuat akun Admin Kab/Kota."
+        );
+      }
+      if (
+        !user.region_code ||
+        !parsed.region_code?.startsWith(`${user.region_code}.`)
+      ) {
+        throw new ForbiddenError(
+          "Admin Provinsi hanya dapat membuat akun untuk Kab/Kota di wilayah provinsinya sendiri."
+        );
+      }
+    } else if (parsed.role === "superadmin" && user.role !== "superadmin") {
       throw new ForbiddenError(
         "Hanya Superadmin yang dapat membuat akun Superadmin."
       );

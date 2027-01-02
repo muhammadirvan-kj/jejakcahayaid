@@ -5,6 +5,7 @@ export interface ListUsersParams {
   q?: string;
   role?: string;
   active?: string;
+  regionPrefix?: string;
   limit: number;
   offset: number;
 }
@@ -26,6 +27,10 @@ export async function listUsers(input: ListUsersParams) {
   if (input.active === "true" || input.active === "false") {
     params.push(input.active === "true");
     where.push(`u.is_active = $${params.length}`);
+  }
+  if (input.regionPrefix) {
+    params.push(`${input.regionPrefix}%`);
+    where.push(`u.region_code LIKE $${params.length}`);
   }
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
@@ -54,9 +59,14 @@ export async function listUsers(input: ListUsersParams) {
        ${whereSql}`,
       params
     ),
-    query<{ role: string; count: number }>(
-      `SELECT role, count(*)::int AS count FROM users GROUP BY role`
-    ),
+    input.regionPrefix
+      ? query<{ role: string; count: number }>(
+          `SELECT role, count(*)::int AS count FROM users WHERE region_code LIKE $1 GROUP BY role`,
+          [`${input.regionPrefix}%`]
+        )
+      : query<{ role: string; count: number }>(
+          `SELECT role, count(*)::int AS count FROM users GROUP BY role`
+        ),
   ]);
 
   const counts: Record<string, number> = {};
@@ -67,6 +77,21 @@ export async function listUsers(input: ListUsersParams) {
     total: countRes.rows[0]?.total ?? 0,
     counts,
   };
+}
+
+export async function getUserById(id: string) {
+  const { rows } = await query<{
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    region_code: string | null;
+    is_active: boolean;
+  }>(
+    `SELECT id, email, name, role, region_code, is_active FROM users WHERE id = $1 LIMIT 1`,
+    [id]
+  );
+  return rows[0] ?? null;
 }
 
 export async function createUser(input: {
