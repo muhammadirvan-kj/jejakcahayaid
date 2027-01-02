@@ -70,7 +70,6 @@ const MARKED_SQL_EXPR = `EXISTS (
 
 export interface ListLocationsParams {
   type?: string;
-  status?: string;
   marked?: string;
   hasPhoto?: boolean;
   hasContact?: boolean;
@@ -88,19 +87,6 @@ export async function listLocations(input: ListLocationsParams) {
   if (input.type) {
     params.push(input.type);
     where.push(`l.type = $${params.length}`);
-  }
-  if (input.status) {
-    const list = input.status
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (list.length === 1) {
-      params.push(list[0]);
-      where.push(`l.status = $${params.length}`);
-    } else if (list.length > 1) {
-      params.push(list);
-      where.push(`l.status = ANY($${params.length})`);
-    }
   }
   if (input.q) {
     params.push(`%${input.q}%`);
@@ -244,7 +230,7 @@ export async function listLocations(input: ListLocationsParams) {
   );
   const canCacheSummary = !input.q && !hasDynamic;
   const summaryCacheKey = canCacheSummary
-    ? `dir:${input.type ?? ""}|${input.status ?? ""}|${input.region ?? ""}|${input.hasPhoto ?? ""}`
+    ? `dir:${input.type ?? ""}|${input.region ?? ""}|${input.hasPhoto ?? ""}`
     : "";
 
   const cachedSummary = canCacheSummary
@@ -333,7 +319,6 @@ export interface CreateLocationInput {
   phone: string | null;
   description: string | null;
   userEmail: string;
-  autoVerify?: boolean;
   dynamicValues: Record<string, unknown>;
 }
 
@@ -352,8 +337,9 @@ export async function createLocation(input: CreateLocationInput): Promise<string
   );
   const createdBy = uRes.rows[0]?.id ?? null;
 
-  const initialStatus = input.autoVerify ? "verified" : "pending";
-  const verifiedAt = input.autoVerify ? new Date().toISOString() : null;
+  // Status verifikasi dihapus dari alur aplikasi; data baru selalu tersimpan aktif.
+  const initialStatus = "verified";
+  const verifiedAt = new Date().toISOString();
   const locRes = await query<{ id: string }>(
     `INSERT INTO locations
        (region_code, type, name, address, lat, lng, geo_precision, status, verified_at, source, phone, description, created_by)
@@ -428,7 +414,6 @@ export async function createLocation(input: CreateLocationInput): Promise<string
 export interface UpdateLocationInput {
   name?: string;
   address?: string | null;
-  status?: string;
   lat?: number | null;
   lng?: number | null;
 }
@@ -444,10 +429,6 @@ export async function updateLocation(id: string, input: UpdateLocationInput) {
   if (input.address !== undefined) {
     params.push(input.address);
     sets.push(`address = $${params.length}`);
-  }
-  if (input.status !== undefined) {
-    params.push(input.status);
-    sets.push(`status = $${params.length}`);
   }
   if (input.lat !== undefined) {
     params.push(input.lat);
@@ -465,7 +446,7 @@ export async function updateLocation(id: string, input: UpdateLocationInput) {
     `UPDATE locations
      SET ${sets.join(", ")}, updated_at = NOW()
      WHERE id = $${params.length}
-     RETURNING id, name, address, status, lat, lng`,
+     RETURNING id, name, address, lat, lng`,
     params
   );
   return rows[0] ?? null;
@@ -477,42 +458,6 @@ export async function deleteLocation(id: string) {
     [id]
   );
   return rows[0] ?? null;
-}
-
-export async function verifyLocation(
-  id: string,
-  status: "verified" | "rejected" | "needs_revision",
-  note: string | null
-) {
-  const { rows } = await query(
-    `UPDATE locations
-     SET status = $1::text,
-         rejection_note = CASE WHEN $1::text IN ('rejected','needs_revision') THEN $2::text ELSE NULL END,
-         verified_at = CASE WHEN $1::text = 'verified' THEN NOW() ELSE verified_at END,
-         updated_at = NOW()
-     WHERE id = $3::bigint
-     RETURNING id, name, status`,
-    [status, note, id]
-  );
-  return rows[0] ?? null;
-}
-
-export async function bulkVerifyLocations(
-  ids: string[],
-  status: "verified" | "rejected" | "needs_revision",
-  note: string | null
-) {
-  if (ids.length === 0) return { updated: 0 };
-  const { rowCount } = await query(
-    `UPDATE locations
-     SET status = $1::text,
-         rejection_note = CASE WHEN $1::text IN ('rejected','needs_revision') THEN $2::text ELSE NULL END,
-         verified_at = CASE WHEN $1::text = 'verified' THEN NOW() ELSE verified_at END,
-         updated_at = NOW()
-     WHERE id = ANY($3::bigint[])`,
-    [status, note, ids]
-  );
-  return { updated: rowCount ?? 0 };
 }
 
 export interface MapClusterItem {
@@ -606,7 +551,6 @@ export async function listMapPoints(input: {
   type: string;
   region?: string;
   q?: string;
-  status?: string;
   marked?: string;
   mode?: "auto" | "cluster" | "points";
   dynamicFilters?: Record<
@@ -620,10 +564,6 @@ export async function listMapPoints(input: {
   if (input.region) {
     params.push(`${input.region}%`);
     baseWhere.push(`l.region_code LIKE $${params.length}`);
-  }
-  if (input.status) {
-    params.push(input.status);
-    baseWhere.push(`l.status = $${params.length}`);
   }
   if (input.q) {
     params.push(`%${input.q}%`);
@@ -732,7 +672,6 @@ export async function listMapPoints(input: {
   const isUnfilteredNational =
     !input.region &&
     !input.q &&
-    !input.status &&
     (!input.marked || input.marked === "all") &&
     !hasDynamic;
 

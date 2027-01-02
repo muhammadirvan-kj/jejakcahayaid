@@ -21,7 +21,6 @@ import {
 } from "recharts";
 import {
   Building2,
-  CheckCircle2,
   Download,
   Filter,
   Globe2,
@@ -87,7 +86,6 @@ export default function DashboardClient({
   // Filters
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
-  const [status, setStatus] = useState("");
   const [prov, setProv] = useState("");
   const [kab, setKab] = useState("");
   const [kec, setKec] = useState("");
@@ -141,13 +139,12 @@ export default function DashboardClient({
     const sp = new URLSearchParams();
     if (type && type !== "all") sp.set("type", type);
     if (q.trim()) sp.set("q", q.trim());
-    if (status) sp.set("status", status);
     if (prov) sp.set("prov", prov);
     if (kab) sp.set("kab", kab);
     if (kec) sp.set("kec", kec);
     if (level) sp.set("level", level);
     return sp.toString();
-  }, [type, q, status, prov, kab, kec, level]);
+  }, [type, q, prov, kab, kec, level]);
 
   useEffect(() => {
     const t = setTimeout(async () => {
@@ -169,7 +166,6 @@ export default function DashboardClient({
   const resetAll = () => {
     setQ("");
     setType("all");
-    setStatus("");
     setProv(scope.isProvAdmin || scope.isKabAdmin ? scope.provCode : "");
     setKab(scope.isKabAdmin ? scope.kabCode : "");
     setKec("");
@@ -181,10 +177,6 @@ export default function DashboardClient({
   }`;
 
   const { scorecard } = data;
-  const verifiedPct =
-    scorecard.total_locations > 0
-      ? ((scorecard.verified_count / scorecard.total_locations) * 100).toFixed(1)
-      : "0.0";
   const coordPct =
     scorecard.total_locations > 0
       ? ((scorecard.coord_ok_count / scorecard.total_locations) * 100).toFixed(1)
@@ -311,17 +303,6 @@ export default function DashboardClient({
             placeholder="Pilih Segmen"
           />
           <SearchableSelect
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: "", label: "Semua Status" },
-              { value: "verified", label: "Terverifikasi" },
-              { value: "pending", label: "Menunggu Verifikasi" },
-              { value: "revision", label: "Perlu Revisi" },
-            ]}
-            placeholder="Semua Status"
-          />
-          <SearchableSelect
             value={level}
             onChange={setLevel}
             options={LEVEL_OPTIONS}
@@ -397,19 +378,6 @@ export default function DashboardClient({
           </div>
           <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
             Data sesuai filter aktif
-          </div>
-        </div>
-
-        <div className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>Terverifikasi</span>
-            <CheckCircle2 className="h-4 w-4 text-sky-500" />
-          </div>
-          <div className="mt-2 text-2xl font-bold">
-            {formatNumber(scorecard.verified_count)}
-          </div>
-          <div className="mt-0.5 text-[11px] text-emerald-500">
-            {verifiedPct}% dari total
           </div>
         </div>
 

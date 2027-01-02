@@ -34,18 +34,6 @@ export function assertSuperAdmin(user: SessionUser): void {
 }
 
 /**
- * Hanya mengizinkan role admin (superadmin, admin_nasional, admin_provinsi, admin_kabkota)
- * untuk aksi verifikasi / moderasi. Menolak viewer dan kontributor.
- */
-export function assertCanVerify(user: SessionUser): void {
-  if (user.role === "viewer" || user.role === "kontributor") {
-    throw new ForbiddenError(
-      `Role ${user.role} tidak memiliki izin untuk melakukan verifikasi.`
-    );
-  }
-}
-
-/**
  * Memastikan user memiliki cakupan wilayah untuk operasi tulis.
  * - superadmin & admin_nasional: akses seluruh wilayah.
  * - admin_provinsi, admin_kabkota, kontributor: target harus persis atau sub-wilayah dari region_code user.

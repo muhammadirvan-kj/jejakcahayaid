@@ -183,12 +183,6 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
       subtitle: "Input lokasi 6 segmen beserta atribut field dinamis",
     };
   }
-  if (pathname === "/kontribusi/antrian") {
-    return {
-      title: "Antrian Verifikasi",
-      subtitle: "Tinjau, setujui, minta revisi, atau tolak kontribusi lokasi",
-    };
-  }
   if (pathname === "/deep-dive") {
     return {
       title: "Deep-Dive Wilayah",

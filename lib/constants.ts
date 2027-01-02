@@ -63,23 +63,6 @@ export const STATUS_BADGE: Record<
   string,
   { label: string; className: string }
 > = {
-  verified: {
-    label: "Terverifikasi",
-    className:
-      "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30",
-  },
-  pending: {
-    label: "Menunggu",
-    className: "bg-amber-500/15 text-amber-400 border border-amber-500/30",
-  },
-  needs_revision: {
-    label: "Perlu Revisi",
-    className: "bg-orange-500/15 text-orange-400 border border-orange-500/30",
-  },
-  rejected: {
-    label: "Ditolak",
-    className: "bg-red-500/15 text-red-400 border border-red-500/30",
-  },
   ok: {
     label: "Akurat",
     className:

@@ -112,7 +112,6 @@ export default function InteractiveMap({
 
   // Filters
   const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
   const [markedFilter, setMarkedFilter] = useState<"" | "marked" | "unmarked">("");
   const [provCode, setProvCode] = useState("");
   const [kabCode, setKabCode] = useState("");
@@ -234,7 +233,7 @@ export default function InteractiveMap({
 
   const activeDynamicCount = Object.keys(cleanedDynamicFilters).length;
   const hasAnyFilter = Boolean(
-    q.trim() || statusFilter || markedFilter || effectiveRegion || activeDynamicCount > 0
+    q.trim() || markedFilter || effectiveRegion || activeDynamicCount > 0
   );
 
   // Init Leaflet map once
@@ -267,7 +266,6 @@ export default function InteractiveMap({
       const sp = new URLSearchParams({ type, mode: viewMode });
       if (effectiveRegion) sp.set("region", effectiveRegion);
       if (q.trim()) sp.set("q", q.trim());
-      if (statusFilter) sp.set("status", statusFilter);
       if (markedFilter) sp.set("marked", markedFilter);
       if (activeDynamicCount > 0) {
         sp.set("df", JSON.stringify(cleanedDynamicFilters));
@@ -290,7 +288,6 @@ export default function InteractiveMap({
     viewMode,
     effectiveRegion,
     q,
-    statusFilter,
     markedFilter,
     activeDynamicCount,
     cleanedDynamicFilters,
@@ -593,7 +590,6 @@ export default function InteractiveMap({
 
   const resetAllFilters = () => {
     setQ("");
-    setStatusFilter("");
     setMarkedFilter("");
     if (!scope.isProvAdmin && !scope.isKabAdmin) setProvCode("");
     if (!scope.isKabAdmin) setKabCode("");
@@ -739,19 +735,6 @@ export default function InteractiveMap({
               </button>
             ))}
           </div>
-          <SearchableSelect
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { value: "", label: "Semua Status" },
-              { value: "verified", label: "Terverifikasi" },
-              { value: "pending", label: "Pending" },
-              { value: "needs_revision", label: "Perlu Revisi" },
-              { value: "rejected", label: "Ditolak" },
-            ]}
-            placeholder="Semua Status"
-            className="w-40"
-          />
           <button
             type="button"
             onClick={() => setShowAdvanced(true)}

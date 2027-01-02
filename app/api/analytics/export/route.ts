@@ -39,7 +39,6 @@ export async function GET(req: NextRequest) {
       prov: scopedRegion.prov,
       kab: scopedRegion.kab,
       kec: scopedRegion.kec,
-      status: sp.get("status") || undefined,
       q: sp.get("q") || undefined,
       level: sp.get("level") || undefined,
       ipmiMin:
@@ -58,7 +57,6 @@ export async function GET(req: NextRequest) {
       "ID",
       "Nama",
       "Segmen",
-      "Status",
       "Provinsi",
       "Wilayah",
       "Kode Wilayah",
@@ -86,7 +84,6 @@ export async function GET(req: NextRequest) {
         safeExcelCell(r.id),
         safeExcelCell(r.name),
         safeExcelCell(r.type),
-        safeExcelCell(r.status),
         safeExcelCell(r.prov_name ?? ""),
         safeExcelCell(r.region_name ?? ""),
         safeExcelCell(r.region_code),
@@ -113,7 +110,6 @@ export async function GET(req: NextRequest) {
     ws["!cols"] = [
       { wch: 10 },
       { wch: 32 },
-      { wch: 12 },
       { wch: 12 },
       { wch: 22 },
       { wch: 24 },

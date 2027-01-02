@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Albert_Sans, Cabin } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
@@ -28,11 +29,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Membaca headers membuat semua halaman dirender dinamis sehingga nonce CSP
+  // dari middleware selalu tersedia untuk inline script Next.js.
+  await headers();
   return (
     <html
       lang="id"

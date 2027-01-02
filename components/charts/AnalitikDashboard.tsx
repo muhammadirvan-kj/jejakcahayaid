@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   ArrowUpDown,
   BarChart3,
-  CheckCircle2,
   Download,
   ExternalLink,
   Filter,
@@ -39,8 +38,6 @@ interface RegionOpt {
 interface AnalyticsPayload {
   scorecard: {
     total_locations: number;
-    verified_count: number;
-    verified_pct: number;
     coord_ok_count: number;
     coord_ok_pct: number;
     marked_ipmi_count: number;
@@ -69,7 +66,6 @@ interface AnalyticsPayload {
     code: string;
     name: string;
     total: number;
-    verified_count: number;
     coord_ok_count: number;
     marked_count: number;
     avg_ipmi: number | null;
@@ -106,7 +102,7 @@ const LEVEL_OPTIONS = [
   { value: "Level 5", label: "Level 5" },
 ];
 
-type SortKey = "total" | "verified_count" | "coord_ok_count" | "marked_count" | "avg_ipmi";
+type SortKey = "total" | "coord_ok_count" | "marked_count" | "avg_ipmi";
 
 export function AnalitikDashboard({
   initialData,
@@ -120,7 +116,6 @@ export function AnalitikDashboard({
   // Filters
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
-  const [status, setStatus] = useState("");
   const [prov, setProv] = useState("");
   const [kab, setKab] = useState("");
   const [kec, setKec] = useState("");
@@ -186,20 +181,18 @@ export function AnalitikDashboard({
     if (prov) sp.set("prov", prov);
     if (kab) sp.set("kab", kab);
     if (kec) sp.set("kec", kec);
-    if (status) sp.set("status", status);
     if (q.trim()) sp.set("q", q.trim());
     if (level) sp.set("level", level);
     if (ipmiMin !== undefined) sp.set("ipmiMin", String(ipmiMin));
     if (ipmiMax !== undefined) sp.set("ipmiMax", String(ipmiMax));
     return sp.toString();
-  }, [type, prov, kab, kec, status, q, level, ipmiMin, ipmiMax]);
+  }, [type, prov, kab, kec, q, level, ipmiMin, ipmiMax]);
 
   const hasActiveFilter = Boolean(
     type !== "all" ||
       prov ||
       kab ||
       kec ||
-      status ||
       q.trim() ||
       level ||
       ipmiMin !== undefined ||
@@ -226,7 +219,6 @@ export function AnalitikDashboard({
   const resetAll = () => {
     setQ("");
     setType("all");
-    setStatus("");
     setProv("");
     setKab("");
     setKec("");
@@ -357,19 +349,6 @@ export function AnalitikDashboard({
           />
 
           <SearchableSelect
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: "", label: "Semua Status Verifikasi" },
-              { value: "verified", label: "Terverifikasi" },
-              { value: "pending", label: "Pending" },
-              { value: "revision", label: "Perlu Revisi" },
-              { value: "rejected", label: "Ditolak" },
-            ]}
-            placeholder="Status Verifikasi"
-          />
-
-          <SearchableSelect
             value={level}
             onChange={setLevel}
             options={LEVEL_OPTIONS}
@@ -466,19 +445,6 @@ export function AnalitikDashboard({
           </div>
           <div className="mt-0.5 text-xs text-[var(--text-muted)]">
             Sesuai filter aktif
-          </div>
-        </div>
-
-        <div className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            <span>Terverifikasi</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="mt-1.5 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-            {scorecard.verified_pct}%
-          </div>
-          <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-            {formatNumber(scorecard.verified_count)} lokasi verified
           </div>
         </div>
 
@@ -736,15 +702,6 @@ export function AnalitikDashboard({
                 <th className="px-4 py-3">
                   <button
                     type="button"
-                    onClick={() => toggleSort("verified_count")}
-                    className="inline-flex items-center gap-1 hover:text-[var(--heading-text)]"
-                  >
-                    Verified <ArrowUpDown className="h-3 w-3" />
-                  </button>
-                </th>
-                <th className="px-4 py-3">
-                  <button
-                    type="button"
                     onClick={() => toggleSort("coord_ok_count")}
                     className="inline-flex items-center gap-1 hover:text-[var(--heading-text)]"
                   >
@@ -776,7 +733,7 @@ export function AnalitikDashboard({
               {sortedSubRegions.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-5 py-10 text-center text-xs text-[var(--text-muted)]"
                   >
                     Tidak ada data wilayah yang cocok dengan filter saat ini.
@@ -784,10 +741,6 @@ export function AnalitikDashboard({
                 </tr>
               )}
               {sortedSubRegions.map((row) => {
-                const verPct =
-                  row.total > 0
-                    ? Math.round((row.verified_count / row.total) * 100)
-                    : 0;
                 const coordPct =
                   row.total > 0
                     ? Math.round((row.coord_ok_count / row.total) * 100)
@@ -811,10 +764,6 @@ export function AnalitikDashboard({
                     </td>
                     <td className="px-4 py-3 font-semibold">
                       {formatNumber(row.total)}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {formatNumber(row.verified_count)}{" "}
-                      <span className="text-[var(--text-muted)]">({verPct}%)</span>
                     </td>
                     <td className="px-4 py-3 text-xs">
                       {formatNumber(row.coord_ok_count)}{" "}

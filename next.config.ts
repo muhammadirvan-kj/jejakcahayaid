@@ -1,23 +1,7 @@
 import type { NextConfig } from "next";
 
-const cspDirectives = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://simas.kemenag.go.id https://*.kemenag.go.id https://*.googleusercontent.com",
-  "font-src 'self' data:",
-  "connect-src 'self' https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "upgrade-insecure-requests",
-].join("; ");
-
-const cspHeaderKey =
-  process.env.CSP_MODE === "report-only"
-    ? "Content-Security-Policy-Report-Only"
-    : "Content-Security-Policy";
+// CSP (dengan nonce per-request) dipasang di middleware.ts agar inline script
+// Next.js mendapat nonce dan `script-src` tidak perlu 'unsafe-inline'.
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -62,10 +46,6 @@ const nextConfig: NextConfig = {
           {
             key: "Strict-Transport-Security",
             value: "max-age=63072000; includeSubDomains; preload",
-          },
-          {
-            key: cspHeaderKey,
-            value: cspDirectives,
           },
         ],
       },

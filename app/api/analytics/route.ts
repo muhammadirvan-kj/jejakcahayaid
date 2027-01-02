@@ -14,7 +14,6 @@ function parseFilter(sp: URLSearchParams): AnalyticsFilter {
     prov: sp.get("prov") || undefined,
     kab: sp.get("kab") || undefined,
     kec: sp.get("kec") || undefined,
-    status: sp.get("status") || undefined,
     q: sp.get("q") || undefined,
     level: sp.get("level") || undefined,
     ipmiMin:

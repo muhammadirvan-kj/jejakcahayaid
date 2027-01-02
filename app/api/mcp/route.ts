@@ -56,7 +56,7 @@ const MCP_TOOLS: McpToolDef[] = [
   {
     name: "get_region_stats",
     description:
-      "Ringkasan statistik data lokasi Jejak Cahaya (total, terverifikasi, sudah termarking, belum termarking, koordinat akurat) secara nasional atau per wilayah/segmen.",
+      "Ringkasan statistik data lokasi Jejak Cahaya (total, sudah termarking, belum termarking, koordinat akurat) secara nasional atau per wilayah/segmen.",
     requiredScope: "stats:read",
     inputSchema: {
       type: "object",
@@ -244,7 +244,6 @@ async function executeMcpTool(
     const { rows } = await query(
       `SELECT
          COUNT(*)::int AS total,
-         COUNT(*) FILTER (WHERE l.status = 'verified')::int AS verified,
          COUNT(*) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS with_coordinates,
          COUNT(*) FILTER (
            WHERE EXISTS (
@@ -255,7 +254,7 @@ async function executeMcpTool(
        ${whereSql}`,
       params
     );
-    const s = rows[0] ?? { total: 0, verified: 0, with_coordinates: 0, marked: 0 };
+    const s = rows[0] ?? { total: 0, with_coordinates: 0, marked: 0 };
     return {
       type,
       region_code: region ?? "ALL",

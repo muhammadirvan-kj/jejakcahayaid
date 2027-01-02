@@ -17,7 +17,6 @@ export const dynamic = "force-dynamic";
 
 const listLocationsQuerySchema = z.object({
   type: z.string().trim().optional().default(""),
-  status: z.string().trim().optional().default(""),
   marked: z.enum(["", "all", "marked", "unmarked"]).catch(""),
   has_photo: z.enum(["", "true", "false"]).catch(""),
   has_contact: z.enum(["", "true", "false"]).catch(""),
@@ -97,7 +96,6 @@ const createLocationSchema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v ? v : null)),
-  auto_verify: z.boolean().optional().default(false),
   dynamic_values: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
@@ -107,7 +105,6 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const parsed = listLocationsQuerySchema.parse({
       type: sp.get("type") ?? undefined,
-      status: sp.get("status") ?? undefined,
       marked: sp.get("marked") ?? undefined,
       has_photo: sp.get("has_photo") ?? undefined,
       has_contact: sp.get("has_contact") ?? undefined,
@@ -122,7 +119,6 @@ export async function GET(req: NextRequest) {
     const dynamicFilters = parseDynamicFilters(parsed.df);
     const { data, total, summary } = await listLocations({
       type: parsed.type,
-      status: parsed.status,
       marked: parsed.marked || undefined,
       hasPhoto:
         parsed.has_photo === "true"
@@ -187,14 +183,10 @@ export async function POST(req: NextRequest) {
       phone: parsed.phone,
       description: parsed.description,
       userEmail: user.email,
-      autoVerify: true,
       dynamicValues: parsed.dynamic_values,
     });
 
-    return NextResponse.json(
-      { id: locationId, status: "verified" },
-      { status: 201 }
-    );
+    return NextResponse.json({ id: locationId }, { status: 201 });
   } catch (err) {
     console.error("api/locations POST error:", err);
     return handleApiError(err, "Gagal menyimpan lokasi baru.");

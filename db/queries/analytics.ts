@@ -7,7 +7,6 @@ export interface AnalyticsFilter {
   prov?: string;
   kab?: string;
   kec?: string;
-  status?: string;
   q?: string;
   level?: string;
   ipmiMin?: number;
@@ -36,11 +35,6 @@ function buildWhereClause(filter: AnalyticsFilter) {
   if (regionPrefix) {
     params.push(`${regionPrefix}%`);
     where.push(`l.region_code LIKE $${params.length}`);
-  }
-
-  if (filter.status) {
-    params.push(filter.status);
-    where.push(`l.status = $${params.length}`);
   }
 
   if (filter.q && filter.q.trim()) {
@@ -93,7 +87,6 @@ export async function getAnalyticsData(filter: AnalyticsFilter) {
     filter.prov || "",
     filter.kab || "",
     filter.kec || "",
-    filter.status || "",
     filter.q?.trim() || "",
     filter.level || "",
     filter.ipmiMin ?? "",
@@ -195,7 +188,6 @@ async function computeAnalyticsData(filter: AnalyticsFilter) {
   ] = await Promise.all([
     query<{
       total_locations: number;
-      verified_count: number;
       coord_ok_count: number;
       marked_ipmi_count: number;
       avg_ipmi: number | null;
@@ -209,7 +201,6 @@ async function computeAnalyticsData(filter: AnalyticsFilter) {
       `WITH ${gapCtes}
        SELECT
          count(*)::int AS total_locations,
-         count(*) FILTER (WHERE l.status = 'verified')::int AS verified_count,
          count(*) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS coord_ok_count,
          count(*) FILTER (WHERE ipmi.value_number IS NOT NULL)::int AS marked_ipmi_count,
          ROUND(AVG(ipmi.value_number)::numeric, 1)::float8 AS avg_ipmi,
@@ -277,7 +268,6 @@ async function computeAnalyticsData(filter: AnalyticsFilter) {
       code: string;
       name: string;
       total: number;
-      verified_count: number;
       coord_ok_count: number;
       marked_count: number;
       avg_ipmi: number | null;
@@ -287,7 +277,6 @@ async function computeAnalyticsData(filter: AnalyticsFilter) {
          ${subCodeExpr} AS code,
          COALESCE(sr.name, ${subCodeExpr}) AS name,
          count(*)::int AS total,
-         count(*) FILTER (WHERE l.status = 'verified')::int AS verified_count,
          count(*) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL)::int AS coord_ok_count,
          count(*) FILTER (WHERE lvl.value_text IS NOT NULL OR ipmi.value_number IS NOT NULL)::int AS marked_count,
          ROUND(AVG(ipmi.value_number)::numeric, 1)::float8 AS avg_ipmi
@@ -306,7 +295,6 @@ async function computeAnalyticsData(filter: AnalyticsFilter) {
 
   const sc = scorecardAndGapRes.rows[0] ?? {
     total_locations: 0,
-    verified_count: 0,
     coord_ok_count: 0,
     marked_ipmi_count: 0,
     avg_ipmi: null,
@@ -334,9 +322,6 @@ async function computeAnalyticsData(filter: AnalyticsFilter) {
   const totalLoc = sc.total_locations || 0;
   const scorecard = {
     total_locations: totalLoc,
-    verified_count: sc.verified_count || 0,
-    verified_pct:
-      totalLoc > 0 ? Math.round((sc.verified_count / totalLoc) * 1000) / 10 : 0,
     coord_ok_count: sc.coord_ok_count || 0,
     coord_ok_pct:
       totalLoc > 0 ? Math.round((sc.coord_ok_count / totalLoc) * 1000) / 10 : 0,
@@ -386,7 +371,6 @@ export async function getAnalyticsExportRows(
     id: string;
     name: string;
     type: string;
-    status: string;
     prov_name: string | null;
     region_name: string | null;
     region_code: string;
@@ -408,7 +392,7 @@ export async function getAnalyticsExportRows(
     ipmi_digitalisasi: number | null;
   }>(
     `SELECT
-       l.id, l.name, l.type, l.status,
+       l.id, l.name, l.type,
        prov_r.name AS prov_name,
        r.name AS region_name,
        l.region_code,

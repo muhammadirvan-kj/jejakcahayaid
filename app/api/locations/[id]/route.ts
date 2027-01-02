@@ -49,9 +49,6 @@ const updateLocationSchema = z
       .nullable()
       .optional()
       .transform((v) => (v === undefined ? undefined : v || null)),
-    status: z
-      .enum(["verified", "pending", "needs_revision", "rejected"])
-      .optional(),
     lat: optionalCoord.optional(),
     lng: optionalCoord.optional(),
   })
@@ -59,7 +56,6 @@ const updateLocationSchema = z
     (data) =>
       data.name !== undefined ||
       data.address !== undefined ||
-      data.status !== undefined ||
       data.lat !== undefined ||
       data.lng !== undefined,
     { message: "Tidak ada perubahan." }

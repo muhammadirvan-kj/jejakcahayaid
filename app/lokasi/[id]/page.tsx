@@ -13,11 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { getLocationDetail } from "@/db/queries/locations";
-import {
-  ENTITY_CONFIG,
-  STATUS_BADGE,
-  type LocationType,
-} from "@/lib/constants";
+import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import { InlineMarkingEditor } from "@/components/lokasi/InlineMarkingEditor";
 import { InlineCoordEditor } from "@/components/lokasi/InlineCoordEditor";
 import { resolveImageUrl } from "@/lib/utils";
@@ -36,10 +32,6 @@ export default async function LocationDetailPage({
   const { location, fields, photos } = detail;
   const meta =
     ENTITY_CONFIG[location.type as LocationType] ?? ENTITY_CONFIG.mosque;
-  const statusBadge = STATUS_BADGE[location.status] ?? {
-    label: location.status,
-    className: "bg-slate-500/15 text-slate-500",
-  };
 
   const regionText = [location.kec_name, location.kab_name, location.prov_name]
     .filter(Boolean)
@@ -144,11 +136,6 @@ export default async function LocationDetailPage({
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
                 {meta.label}
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${statusBadge.className}`}
-              >
-                {statusBadge.label}
               </span>
               {isMarked ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-300">

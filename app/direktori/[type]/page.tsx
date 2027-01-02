@@ -20,11 +20,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import {
-  ENTITY_CONFIG,
-  STATUS_BADGE,
-  type LocationType,
-} from "@/lib/constants";
+import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import { formatNumber } from "@/lib/utils";
 import {
   DataTablePagination,
@@ -48,7 +44,6 @@ interface LocationRow {
   kab_name?: string | null;
   kec_name?: string | null;
   region_code: string;
-  status: string;
   lat: string | null;
   lng: string | null;
   phone?: string | null;
@@ -80,7 +75,6 @@ export default function DirektoriTypePage() {
   // Core filters
   const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
   const [markedFilter, setMarkedFilter] = useState<"" | "marked" | "unmarked">("");
   const [photoFilter, setPhotoFilter] = useState<"" | "true" | "false">("");
   const [contactFilter, setContactFilter] = useState<"" | "true" | "false">("");
@@ -118,7 +112,6 @@ export default function DirektoriTypePage() {
   const [editRow, setEditRow] = useState<LocationRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editAddress, setEditAddress] = useState("");
-  const [editStatus, setEditStatus] = useState("verified");
   const [saving, setSaving] = useState(false);
 
   // Hydrate filters from URL query string on mount / segment change
@@ -128,7 +121,6 @@ export default function DirektoriTypePage() {
     const initialQ = sp.get("q") ?? "";
     setSearchInput(initialQ);
     setQ(initialQ);
-    setStatusFilter(sp.get("status") ?? "");
     const hp = sp.get("has_photo");
     setPhotoFilter(hp === "true" || hp === "false" ? hp : "");
     const hc = sp.get("has_contact");
@@ -246,7 +238,6 @@ export default function DirektoriTypePage() {
     if (!hydrated || typeof window === "undefined") return;
     const sp = new URLSearchParams();
     if (q.trim()) sp.set("q", q.trim());
-    if (statusFilter) sp.set("status", statusFilter);
     if (photoFilter) sp.set("has_photo", photoFilter);
     if (contactFilter) sp.set("has_contact", contactFilter);
     if (provCode) sp.set("prov", provCode);
@@ -262,7 +253,6 @@ export default function DirektoriTypePage() {
   }, [
     hydrated,
     q,
-    statusFilter,
     photoFilter,
     contactFilter,
     provCode,
@@ -283,7 +273,6 @@ export default function DirektoriTypePage() {
         offset: String((page - 1) * pageSize),
       });
       if (q.trim()) sp.set("q", q.trim());
-      if (statusFilter) sp.set("status", statusFilter);
       if (markedFilter) sp.set("marked", markedFilter);
       if (photoFilter) sp.set("has_photo", photoFilter);
       if (contactFilter) sp.set("has_contact", contactFilter);
@@ -304,7 +293,6 @@ export default function DirektoriTypePage() {
     hydrated,
     type,
     q,
-    statusFilter,
     markedFilter,
     photoFilter,
     contactFilter,
@@ -328,7 +316,6 @@ export default function DirektoriTypePage() {
   const resetAllFilters = () => {
     setSearchInput("");
     setQ("");
-    setStatusFilter("");
     setMarkedFilter("");
     setPhotoFilter("");
     setContactFilter("");
@@ -350,17 +337,6 @@ export default function DirektoriTypePage() {
         onRemove: () => {
           setSearchInput("");
           setQ("");
-          setPage(1);
-        },
-      });
-    }
-    if (statusFilter) {
-      const lbl = STATUS_BADGE[statusFilter]?.label ?? statusFilter;
-      chips.push({
-        id: "status",
-        label: `Status: ${lbl}`,
-        onRemove: () => {
-          setStatusFilter("");
           setPage(1);
         },
       });
@@ -473,7 +449,6 @@ export default function DirektoriTypePage() {
     return chips;
   }, [
     q,
-    statusFilter,
     photoFilter,
     contactFilter,
     provCode,
@@ -492,7 +467,6 @@ export default function DirektoriTypePage() {
     setEditRow(r);
     setEditName(r.name);
     setEditAddress(r.address || "");
-    setEditStatus(r.status);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -514,18 +488,16 @@ export default function DirektoriTypePage() {
         body: JSON.stringify({
           name: editName,
           address: editAddress,
-          status: editStatus,
         }),
       });
       if (res.ok) {
         const updatedId = editRow.id;
         const nextName = editName.trim();
         const nextAddr = editAddress.trim() || null;
-        const nextStatus = editStatus;
         setRows((prev) =>
           prev.map((row) =>
             row.id === updatedId
-              ? { ...row, name: nextName, address: nextAddr, status: nextStatus }
+              ? { ...row, name: nextName, address: nextAddr }
               : row
           )
         );
@@ -599,14 +571,13 @@ export default function DirektoriTypePage() {
     const sp = new URLSearchParams();
     sp.set("type", type);
     if (q.trim()) sp.set("q", q.trim());
-    if (statusFilter) sp.set("status", statusFilter);
     if (photoFilter) sp.set("has_photo", photoFilter);
     if (contactFilter) sp.set("has_contact", contactFilter);
     if (provCode) sp.set("prov", provCode);
     if (kabCode) sp.set("kab", kabCode);
     if (kecCode) sp.set("kec", kecCode);
     return `/api/analytics/export?${sp.toString()}`;
-  }, [type, q, statusFilter, provCode, kabCode, kecCode]);
+  }, [type, q, provCode, kabCode, kecCode]);
 
   return (
     <div className="space-y-4">
@@ -1074,7 +1045,7 @@ export default function DirektoriTypePage() {
                               Memuat data {meta.plural.toLowerCase()}...
                             </p>
                             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                              Menyiapkan daftar lokasi, status verifikasi, dan ringkasan marking.
+                              Menyiapkan daftar lokasi dan ringkasan marking.
                             </p>
                           </div>
                         </div>
