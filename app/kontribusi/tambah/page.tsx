@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { CheckCircle2, Save } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, CheckCircle2, Eye, PlusCircle, Save, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { ENTITY_CONFIG, type LocationType } from "@/lib/constants";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import {
@@ -79,11 +81,16 @@ export default function TambahLokasiPage() {
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [dynValues, setDynValues] = useState<Record<string, unknown>>({});
   const [ipmiChecklist, setIpmiChecklist] = useState<Record<string, boolean>>({});
-  const [autoVerify, setAutoVerify] = useState(true);
+  const [policyAutoVerify, setPolicyAutoVerify] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [successId, setSuccessId] = useState<string | null>(null);
+  const [savedResult, setSavedResult] = useState<{
+    id: string;
+    name: string;
+    type: LocationType;
+    status: string;
+  } | null>(null);
 
   useEffect(() => {
     fetch("/api/regions")
@@ -93,6 +100,14 @@ export default function TambahLokasiPage() {
     fetch("/api/fields")
       .then((r) => r.json())
       .then((j) => setFields(j.data ?? []))
+      .catch(() => {});
+    fetch("/api/settings/system")
+      .then((r) => r.json())
+      .then((j) => {
+        if (typeof j.auto_verify_new_locations === "boolean") {
+          setPolicyAutoVerify(j.auto_verify_new_locations);
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -131,10 +146,12 @@ export default function TambahLokasiPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    setSuccessId(null);
+    setSavedResult(null);
     const regionCode = kecCode || kabCode || provCode;
     if (!name.trim() || !kecCode) {
-      setError("Nama lokasi dan minimal sampai level Kecamatan wajib dipilih.");
+      const msg = "Nama lokasi dan minimal sampai level Kecamatan wajib dipilih.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -173,16 +190,27 @@ export default function TambahLokasiPage() {
           lat: lat.trim(),
           lng: lng.trim(),
           description: description.trim(),
-          auto_verify: autoVerify,
           dynamic_values: finalDynamicValues,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || "Gagal menyimpan lokasi.");
+        const errMsg = json.error || "Gagal menyimpan lokasi.";
+        setError(errMsg);
+        toast.error(errMsg);
         return;
       }
-      setSuccessId(json.id);
+      const savedName = name.trim();
+      const savedStatus = json.status || (policyAutoVerify ? "verified" : "pending");
+      setSavedResult({
+        id: String(json.id),
+        name: savedName,
+        type,
+        status: savedStatus,
+      });
+      toast.success(
+        `Lokasi "${savedName}" berhasil disimpan (#${json.id}).`
+      );
       setName("");
       setAddress("");
       setPhone("");
@@ -215,7 +243,7 @@ export default function TambahLokasiPage() {
                   onClick={() => setType(k)}
                   className={`rounded-[10px] border px-2 py-2 text-xs font-semibold transition-colors ${
                     active
-                      ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
+                      ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
                       : "border-[var(--border-color)] bg-[var(--bg-card-subtle)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
                   }`}
                 >
@@ -458,40 +486,28 @@ export default function TambahLokasiPage() {
       {/* Right summary panel */}
       <div className="space-y-4">
         <div className="rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-card)] p-5 space-y-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-400">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-600">
             Simpan Kontribusi
           </h3>
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-3">
-            <input
-              type="checkbox"
-              checked={autoVerify}
-              onChange={(e) => setAutoVerify(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-emerald-500"
-            />
-            <div className="text-xs">
+
+          <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card-subtle)] p-3 text-xs">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <div>
               <div className="font-semibold text-[var(--heading-text)]">
-                Langsung Terverifikasi (Tanpa Antrian)
+                Kebijakan Sistem:{" "}
+                {policyAutoVerify
+                  ? "Langsung Terverifikasi"
+                  : "Masuk Antrian Verifikasi"}
               </div>
               <div className="mt-0.5 text-[var(--text-muted)]">
-                Lokasi langsung tampil aktif di Direktori &amp; Peta tanpa perlu
-                persetujuan ulang.
+                Diatur terpusat oleh Superadmin di menu Konfigurasi Sistem.
               </div>
             </div>
-          </label>
+          </div>
 
           {error && (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400">
+            <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600">
               {error}
-            </div>
-          )}
-
-          {successId && (
-            <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-400">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <div>
-                Berhasil disimpan dengan ID <strong>#{successId}</strong> (status:{" "}
-                {autoVerify ? "verified" : "pending"}).
-              </div>
             </div>
           )}
 
@@ -503,12 +519,69 @@ export default function TambahLokasiPage() {
             <Save className="h-4 w-4" />
             {submitting
               ? "Menyimpan..."
-              : autoVerify
+              : policyAutoVerify
                 ? "Simpan & Langsung Terbitkan"
                 : "Simpan ke Antrian Verifikasi"}
           </button>
         </div>
       </div>
+
+      {/* Modal Sukses: Pilih Lanjut Tambah Lokasi Baru atau Kembali ke Direktori */}
+      {savedResult && (
+        <div
+          className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[var(--heading-text)]">
+                  Lokasi Berhasil Disimpan
+                </h3>
+                <p className="mt-1 text-sm text-[var(--text-muted)]">
+                  <strong>{savedResult.name}</strong> (#{savedResult.id}) telah
+                  tersimpan dengan status{" "}
+                  <strong>
+                    {savedResult.status === "verified"
+                      ? "Terverifikasi"
+                      : "Menunggu Verifikasi"}
+                  </strong>
+                  . Apa yang ingin Anda lakukan selanjutnya?
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSavedResult(null)}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
+              >
+                <PlusCircle className="h-4 w-4" />
+                Lanjut Tambah Lokasi Baru
+              </button>
+              <Link
+                href={`/direktori/${savedResult.type}`}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-main)] px-4 text-sm font-semibold text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Kembali ke Direktori {ENTITY_CONFIG[savedResult.type].plural}
+              </Link>
+              <Link
+                href={`/lokasi/${savedResult.id}`}
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-emerald-600 hover:underline"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Lihat Detail Lokasi #{savedResult.id}
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

@@ -61,7 +61,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           onClick={() => handleClose(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -69,7 +69,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
                   isDanger
                     ? "bg-red-500/10 text-red-600"
-                    : "bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]"
+                    : "bg-emerald-500/15 text-emerald-600"
                 }`}
               >
                 {isDanger ? (
@@ -99,7 +99,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => handleClose(false)}
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg-main)] px-4 py-2 text-sm font-medium text-[var(--text-main)] hover:bg-[var(--border)]/40"
+                className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-sm font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
               >
                 {pending.options.cancelLabel ?? "Batal"}
               </button>
@@ -109,7 +109,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 className={`rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm transition ${
                   isDanger
                     ? "bg-red-600 hover:bg-red-700"
-                    : "bg-[var(--accent-primary)] hover:opacity-90"
+                    : "bg-emerald-600 hover:bg-emerald-700"
                 }`}
               >
                 {pending.options.confirmLabel ?? (isDanger ? "Ya, Hapus" : "Ya, Lanjutkan")}

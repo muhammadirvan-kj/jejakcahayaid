@@ -73,6 +73,7 @@ export interface ListLocationsParams {
   status?: string;
   marked?: string;
   hasPhoto?: boolean;
+  hasContact?: boolean;
   q?: string;
   region?: string;
   dynamicFilters?: Record<string, DynamicFieldFilterValue>;
@@ -113,6 +114,27 @@ export async function listLocations(input: ListLocationsParams) {
     where.push(`l.has_photo = true`);
   } else if (input.hasPhoto === false) {
     where.push(`COALESCE(l.has_photo, false) = false`);
+  }
+  if (input.hasContact === true) {
+    where.push(
+      `(NULLIF(TRIM(l.phone), '') IS NOT NULL OR EXISTS (
+        SELECT 1 FROM location_field_values lfv_c
+        JOIN field_definitions fd_c ON fd_c.id = lfv_c.field_id
+        WHERE lfv_c.location_id = l.id
+          AND fd_c.key IN ('nama_kontak_dkm', 'nomor_kontak_dkm')
+          AND NULLIF(TRIM(lfv_c.value_text), '') IS NOT NULL
+      ))`
+    );
+  } else if (input.hasContact === false) {
+    where.push(
+      `(NULLIF(TRIM(l.phone), '') IS NULL AND NOT EXISTS (
+        SELECT 1 FROM location_field_values lfv_c
+        JOIN field_definitions fd_c ON fd_c.id = lfv_c.field_id
+        WHERE lfv_c.location_id = l.id
+          AND fd_c.key IN ('nama_kontak_dkm', 'nomor_kontak_dkm')
+          AND NULLIF(TRIM(lfv_c.value_text), '') IS NOT NULL
+      ))`
+    );
   }
   if (input.dynamicFilters) {
     for (const [key, val] of Object.entries(input.dynamicFilters)) {

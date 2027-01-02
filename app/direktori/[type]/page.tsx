@@ -83,6 +83,7 @@ export default function DirektoriTypePage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [markedFilter, setMarkedFilter] = useState<"" | "marked" | "unmarked">("");
   const [photoFilter, setPhotoFilter] = useState<"" | "true" | "false">("");
+  const [contactFilter, setContactFilter] = useState<"" | "true" | "false">("");
   const [provCode, setProvCode] = useState("");
   const [kabCode, setKabCode] = useState("");
   const [kecCode, setKecCode] = useState("");
@@ -130,6 +131,8 @@ export default function DirektoriTypePage() {
     setStatusFilter(sp.get("status") ?? "");
     const hp = sp.get("has_photo");
     setPhotoFilter(hp === "true" || hp === "false" ? hp : "");
+    const hc = sp.get("has_contact");
+    setContactFilter(hc === "true" || hc === "false" ? hc : "");
     setProvCode(sp.get("prov") ?? "");
     setKabCode(sp.get("kab") ?? "");
     setKecCode(sp.get("kec") ?? "");
@@ -245,6 +248,7 @@ export default function DirektoriTypePage() {
     if (q.trim()) sp.set("q", q.trim());
     if (statusFilter) sp.set("status", statusFilter);
     if (photoFilter) sp.set("has_photo", photoFilter);
+    if (contactFilter) sp.set("has_contact", contactFilter);
     if (provCode) sp.set("prov", provCode);
     if (kabCode) sp.set("kab", kabCode);
     if (kecCode) sp.set("kec", kecCode);
@@ -260,6 +264,7 @@ export default function DirektoriTypePage() {
     q,
     statusFilter,
     photoFilter,
+    contactFilter,
     provCode,
     kabCode,
     kecCode,
@@ -281,6 +286,7 @@ export default function DirektoriTypePage() {
       if (statusFilter) sp.set("status", statusFilter);
       if (markedFilter) sp.set("marked", markedFilter);
       if (photoFilter) sp.set("has_photo", photoFilter);
+      if (contactFilter) sp.set("has_contact", contactFilter);
       if (effectiveRegion) sp.set("region", effectiveRegion);
       if (activeDynamicCount > 0) {
         sp.set("df", JSON.stringify(cleanedDynamicFilters));
@@ -301,6 +307,7 @@ export default function DirektoriTypePage() {
     statusFilter,
     markedFilter,
     photoFilter,
+    contactFilter,
     effectiveRegion,
     activeDynamicCount,
     cleanedDynamicFilters,
@@ -324,6 +331,7 @@ export default function DirektoriTypePage() {
     setStatusFilter("");
     setMarkedFilter("");
     setPhotoFilter("");
+    setContactFilter("");
     setProvCode(scope.isProvAdmin || scope.isKabAdmin ? scope.provCode : "");
     setKabCode(scope.isKabAdmin ? scope.kabCode : "");
     setKecCode("");
@@ -363,6 +371,19 @@ export default function DirektoriTypePage() {
         label: photoFilter === "true" ? "Foto: Ada Foto" : "Foto: Tanpa Foto",
         onRemove: () => {
           setPhotoFilter("");
+          setPage(1);
+        },
+      });
+    }
+    if (contactFilter) {
+      chips.push({
+        id: "has_contact",
+        label:
+          contactFilter === "true"
+            ? "Kontak: Tersedia"
+            : "Kontak: Belum Ada",
+        onRemove: () => {
+          setContactFilter("");
           setPage(1);
         },
       });
@@ -454,6 +475,7 @@ export default function DirektoriTypePage() {
     q,
     statusFilter,
     photoFilter,
+    contactFilter,
     provCode,
     kabCode,
     kecCode,
@@ -496,11 +518,63 @@ export default function DirektoriTypePage() {
         }),
       });
       if (res.ok) {
+        const updatedId = editRow.id;
+        const nextName = editName.trim();
+        const nextAddr = editAddress.trim() || null;
+        const nextStatus = editStatus;
+        setRows((prev) =>
+          prev.map((row) =>
+            row.id === updatedId
+              ? { ...row, name: nextName, address: nextAddr, status: nextStatus }
+              : row
+          )
+        );
         setEditRow(null);
-        await load();
+        toast.success(`Perubahan "${nextName}" berhasil disimpan.`);
+      } else {
+        toast.error("Gagal menyimpan perubahan lokasi.");
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRevertMarking = async (r: LocationRow) => {
+    const ok = await confirm({
+      title: "Batalkan Status Termarking",
+      description: `Kembalikan status "${r.name}" menjadi Belum Termarking? Data level & skor IPMI pada lokasi ini akan di-reset.`,
+      confirmLabel: "Ya, Revert",
+      cancelLabel: "Tidak",
+      variant: "danger",
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/marking/${r.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setRows((prev) =>
+        markedFilter === "marked"
+          ? prev.filter((row) => row.id !== r.id)
+          : prev.map((row) =>
+              row.id === r.id
+                ? {
+                    ...row,
+                    is_marked: false,
+                    level_masjid: null,
+                    skor_ipmi_total: null,
+                  }
+                : row
+            )
+      );
+      setSummary((prev) => ({
+        ...prev,
+        marked: Math.max(0, prev.marked - 1),
+        unmarked: prev.unmarked + 1,
+      }));
+      if (markedFilter === "marked") {
+        setTotal((prev) => Math.max(0, prev - 1));
+      }
+      toast.success(`Status marking "${r.name}" berhasil di-revert.`);
+    } else {
+      toast.error("Gagal membatalkan status marking.");
     }
   };
 
@@ -527,6 +601,7 @@ export default function DirektoriTypePage() {
     if (q.trim()) sp.set("q", q.trim());
     if (statusFilter) sp.set("status", statusFilter);
     if (photoFilter) sp.set("has_photo", photoFilter);
+    if (contactFilter) sp.set("has_contact", contactFilter);
     if (provCode) sp.set("prov", provCode);
     if (kabCode) sp.set("kab", kabCode);
     if (kecCode) sp.set("kec", kecCode);
@@ -607,8 +682,8 @@ export default function DirektoriTypePage() {
                 Total {meta.plural}
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
-                {loading ? (
-                  <span className="inline-block h-6 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+                {loading && summary.total === 0 ? (
+                  <span className="inline-block h-5 w-20 animate-pulse rounded-md bg-[var(--bg-hover)]" />
                 ) : (
                   formatNumber(summary.total)
                 )}
@@ -638,8 +713,8 @@ export default function DirektoriTypePage() {
                 </span>
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
-                {loading ? (
-                  <span className="inline-block h-6 w-20 animate-pulse rounded bg-purple-200/70 dark:bg-purple-900/50" />
+                {loading && summary.total === 0 ? (
+                  <span className="inline-block h-5 w-16 animate-pulse rounded-md bg-purple-500/15" />
                 ) : (
                   formatNumber(summary.marked)
                 )}
@@ -669,8 +744,8 @@ export default function DirektoriTypePage() {
                 </span>
               </div>
               <div className="mt-1 font-[family-name:var(--font-cabin)] text-xl font-bold">
-                {loading ? (
-                  <span className="inline-block h-6 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+                {loading && summary.total === 0 ? (
+                  <span className="inline-block h-5 w-20 animate-pulse rounded-md bg-[var(--bg-hover)]" />
                 ) : (
                   formatNumber(summary.unmarked)
                 )}
@@ -750,6 +825,20 @@ export default function DirektoriTypePage() {
                 placeholder="Semua Foto"
                 className="w-36"
               />
+              <SearchableSelect
+                value={contactFilter}
+                onChange={(v) => {
+                  setContactFilter(v as "" | "true" | "false");
+                  setPage(1);
+                }}
+                options={[
+                  { value: "", label: "Semua Kontak" },
+                  { value: "true", label: "Kontak Tersedia" },
+                  { value: "false", label: "Belum Ada Kontak" },
+                ]}
+                placeholder="Semua Kontak"
+                className="w-44"
+              />
               <button
                 type="button"
                 onClick={() => setShowAdvanced(true)}
@@ -767,7 +856,7 @@ export default function DirektoriTypePage() {
                   </span>
                 )}
               </button>
-              {(activeChips.length > 0 || markedFilter || photoFilter || searchInput.trim()) && (
+              {(activeChips.length > 0 || markedFilter || photoFilter || contactFilter || searchInput.trim()) && (
                 <button
                   type="button"
                   onClick={resetAllFilters}
@@ -989,33 +1078,40 @@ export default function DirektoriTypePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--table-border)]">
-                  {loading && (
-                    <>
-                      <tr>
-                        <td
-                          colSpan={type === "mosque" ? 10 : 9}
-                          className="px-5 py-4 text-center"
-                        >
-                          <div className="inline-flex items-center gap-2.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
-                            Sedang memuat data {meta.plural.toLowerCase()}, mohon tunggu sebentar...
+                  {loading && rows.length > 0 && (
+                    <tr className="bg-emerald-500/5">
+                      <td
+                        colSpan={type === "mosque" ? 10 : 9}
+                        className="px-4 py-2 text-center"
+                      >
+                        <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600">
+                          <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+                          Memperbarui daftar {meta.plural.toLowerCase()}...
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  {loading && rows.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={type === "mosque" ? 10 : 9}
+                        className="px-6 py-12 text-center"
+                      >
+                        <div className="mx-auto flex max-w-sm flex-col items-center gap-3">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/10">
+                            <span className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
                           </div>
-                        </td>
-                      </tr>
-                      {[0, 1, 2, 3, 4].map((idx) => (
-                        <tr key={`sk-${idx}`} className="animate-pulse">
-                          <td colSpan={type === "mosque" ? 10 : 9} className="px-5 py-3">
-                            <div className="flex items-center gap-4">
-                              <div className="h-4 w-8 rounded bg-slate-200 dark:bg-slate-800" />
-                              <div className="h-4 flex-1 rounded bg-slate-200 dark:bg-slate-800" />
-                              <div className="h-4 w-28 rounded bg-slate-200 dark:bg-slate-800" />
-                              <div className="h-4 w-24 rounded bg-slate-200 dark:bg-slate-800" />
-                              <div className="h-4 w-20 rounded bg-slate-200 dark:bg-slate-800" />
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </>
+                          <div>
+                            <p className="text-sm font-semibold text-[var(--heading-text)]">
+                              Memuat data {meta.plural.toLowerCase()}...
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                              Menyiapkan daftar lokasi, status verifikasi, dan ringkasan marking.
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
                   )}
                   {!loading && rows.length === 0 && (
                     <tr>
@@ -1037,7 +1133,7 @@ export default function DirektoriTypePage() {
                       </td>
                     </tr>
                   )}
-                  {!loading &&
+                  {rows.length > 0 &&
                     rows.map((r, idx) => {
                       const badge = STATUS_BADGE[r.status] ?? {
                         label: r.status,
@@ -1159,6 +1255,16 @@ export default function DirektoriTypePage() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex justify-end gap-1.5">
+                              {r.is_marked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRevertMarking(r)}
+                                  title="Revert / Batalkan Status Marking"
+                                  className="rounded-lg border border-amber-500/40 p-1.5 text-amber-600 hover:bg-amber-500/10"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                               <Link
                                 href={`/lokasi/${r.id}`}
                                 title="Lihat Detail"

@@ -4,7 +4,11 @@ import { getCurrentUser } from "@/lib/auth";
 import { assertRegionScope } from "@/lib/permissions";
 import { apiError, handleApiError } from "@/lib/api-response";
 import { getLocationRegionCode } from "@/db/queries/locations";
-import { getMarkingValues, saveMarkingValues } from "@/db/queries/marking";
+import {
+  getMarkingValues,
+  revertMarkingValues,
+  saveMarkingValues,
+} from "@/db/queries/marking";
 import { IPMI_WEIGHTS, calculateIpmiFromChecklist } from "@/lib/ipmi";
 
 export const dynamic = "force-dynamic";
@@ -91,5 +95,26 @@ export async function POST(
   } catch (err) {
     console.error("api/marking/[id] POST error:", err);
     return handleApiError(err, "Gagal menyimpan marking.");
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getCurrentUser();
+    const { id } = await context.params;
+    const regionCode = await getLocationRegionCode(id);
+    if (!regionCode) {
+      return apiError("NOT_FOUND", "Lokasi tidak ditemukan.", 404);
+    }
+    assertRegionScope(user, regionCode);
+
+    await revertMarkingValues(id);
+    return NextResponse.json({ reverted: true });
+  } catch (err) {
+    console.error("api/marking/[id] DELETE error:", err);
+    return handleApiError(err, "Gagal membatalkan status marking.");
   }
 }

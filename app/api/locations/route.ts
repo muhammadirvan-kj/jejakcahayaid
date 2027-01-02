@@ -12,6 +12,7 @@ import {
   listLocations,
   type DynamicFieldFilterValue,
 } from "@/db/queries/locations";
+import { getAutoVerifyNewLocations } from "@/db/queries/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ const listLocationsQuerySchema = z.object({
   status: z.string().trim().optional().default(""),
   marked: z.enum(["", "all", "marked", "unmarked"]).catch(""),
   has_photo: z.enum(["", "true", "false"]).catch(""),
+  has_contact: z.enum(["", "true", "false"]).catch(""),
   q: z.string().trim().optional().default(""),
   region: z.string().trim().optional().default(""),
   df: z.string().trim().optional().default(""),
@@ -109,6 +111,7 @@ export async function GET(req: NextRequest) {
       status: sp.get("status") ?? undefined,
       marked: sp.get("marked") ?? undefined,
       has_photo: sp.get("has_photo") ?? undefined,
+      has_contact: sp.get("has_contact") ?? undefined,
       q: sp.get("q") ?? undefined,
       region: sp.get("region") ?? undefined,
       df: sp.get("df") ?? undefined,
@@ -126,6 +129,12 @@ export async function GET(req: NextRequest) {
         parsed.has_photo === "true"
           ? true
           : parsed.has_photo === "false"
+            ? false
+            : undefined,
+      hasContact:
+        parsed.has_contact === "true"
+          ? true
+          : parsed.has_contact === "false"
             ? false
             : undefined,
       q: parsed.q,
@@ -169,8 +178,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const systemAutoVerify = await getAutoVerifyNewLocations();
     const canAutoVerify =
-      parsed.auto_verify &&
+      systemAutoVerify &&
       (user.role === "superadmin" ||
         user.role === "admin_nasional" ||
         user.role === "admin_provinsi" ||
@@ -190,7 +200,10 @@ export async function POST(req: NextRequest) {
       dynamicValues: parsed.dynamic_values,
     });
 
-    return NextResponse.json({ id: locationId }, { status: 201 });
+    return NextResponse.json(
+      { id: locationId, status: canAutoVerify ? "verified" : "pending" },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("api/locations POST error:", err);
     return handleApiError(err, "Gagal menyimpan lokasi baru.");

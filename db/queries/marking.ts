@@ -206,3 +206,32 @@ export async function saveMarkingValues(
     }
   }
 }
+
+export async function revertMarkingValues(locationId: string) {
+  const locRes = await query<{ type: string }>(
+    `SELECT type FROM locations WHERE id = $1 LIMIT 1`,
+    [locationId]
+  );
+  const locType = locRes.rows[0]?.type;
+  if (!locType) return false;
+
+  if (locType === "mosque") {
+    await query(
+      `DELETE FROM location_field_values lfv
+       USING field_definitions fd
+       WHERE lfv.field_id = fd.id
+         AND lfv.location_id = $1
+         AND (
+           fd.key IN ('level_masjid', 'skor_ipmi_total', 'ipmi_checklist')
+           OR fd.key LIKE 'ipmi_dim_%'
+         )`,
+      [locationId]
+    );
+  } else {
+    await query(
+      `DELETE FROM location_field_values WHERE location_id = $1`,
+      [locationId]
+    );
+  }
+  return true;
+}
